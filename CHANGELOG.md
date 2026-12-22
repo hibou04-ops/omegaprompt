@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.3.0] - 2026-12-22
+
+### Added
+
+- Replay a saved `PromptTarget` evaluation with `replay_scores`. Capture the two test contexts independently with `capture_context`, retain role-specific `bind_evaluation` pins and compare the original JSON with `compare_saved`.
+- Check exact reciprocal grades with `compare_crossed` or require a minimum gain under each judge with `compare_margin`. Optional early stopping can avoid calls on a losing margin. A successful rescore still requires two calls per changed answer.
+- Precommit exhaustive answer sets with `bind_anchors` or bind external binary checks with `bind_verdicts`. `compare_anchored` and `compare_verified` require both worst-case correctness gain and the rubric margin. `verdict_bounds` accounts for unknowns and whole-row errors.
+- Use `bind_objective` and `compare_objective` to prioritize correctness while protecting every dimension outside a declared advisory set. `recheck_step` plans independent rechecks. `bind_intersection`, `intersection_bounds` and `compare_intersection` combine two complete tables under a one-error-per-table assumption, including shared errors.
+- [Offline comparison example](examples/evidence_comparison.py) and [release notes](docs/release/releases/v2.3.0.md) cover selection, costs, assumptions and migration.
+
+### Changed
+
+- Hard gates and rule callbacks require actual booleans. Incomplete or unexpected gate results fail validation. A complete rule-only failure can still short-circuit the ensemble at minimum scores. A failed batch clears previous per-item results.
+- Intersection checks both copies of each saved cost before rescoring. Missing, negative, nonnumeric or contradictory values cannot authorize a switch. Its context must be a plain `dict`. Rechecking retains first-disagreement precedence and the existing score budget.
+- Limit source distribution examples to runnable demos, inputs and reference material. Exclude historical run logs, archives and caches. Align package and Action versions without changing workflow permissions.
+
+### Compatibility
+
+- The comparisons are opt-in Python APIs. Calibration defaults, artifact schema 2.0, CLI and MCP entry points, provider policy and ship gates are unchanged. Keep Python 3.11 and 3.12 support and `omega-lock>=0.3.12,<0.4.0`. No new dependencies.
+- Preserve old artifacts. Capture fresh evaluations if trustworthy pins or prior policy commitments are unavailable. A comparison concerns the supplied cases only. Publication and external verification are separate steps.
+
 ## [2.2.8] - 2026-11-06
 
 - Update the distribution README to use the current release verification links and preserve historical provenance through retained GitHub source tags.

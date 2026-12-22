@@ -130,17 +130,7 @@ class RuleJudge:
         item: DatasetItem,
         target_response: str,
     ) -> JudgeOutcome:
-        gate_results: dict[str, bool] = {}
-        for gate in rubric.hard_gates:
-            if gate.evaluator != "rule":
-                continue
-            if gate.name not in self.checks:
-                raise JudgeError(
-                    f"Gate {gate.name!r} declared evaluator='rule' but no RuleCheck "
-                    "with that name was registered with this RuleJudge."
-                )
-            check = self.checks[gate.name]
-            gate_results[gate.name] = bool(check.check(target_response, item))
+        gate_results = self.evaluate_gates(rubric, item, target_response)
 
         # Dimensions are left unset (RuleJudge does not score them); callers
         # that need both dimensions and rule gates should use EnsembleJudge.
@@ -169,7 +159,10 @@ class RuleJudge:
                     f"Gate {gate.name!r} declared evaluator='rule' but no RuleCheck "
                     "with that name was registered."
                 )
-            gate_results[gate.name] = bool(self.checks[gate.name].check(target_response, item))
+            verdict = self.checks[gate.name].check(target_response, item)
+            if type(verdict) is not bool:
+                raise JudgeError(f"RuleCheck {gate.name!r} must return a boolean.")
+            gate_results[gate.name] = verdict
         return gate_results
 
 

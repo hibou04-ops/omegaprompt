@@ -17,11 +17,33 @@ from collections.abc import Iterable
 
 from omegaprompt.domain.judge import JudgeResult, JudgeRubric
 from omegaprompt.domain.result import PerItemScore
+from omegaprompt.judges.base import JudgeError
+
+
+def _gates_passed(judge: JudgeResult, rubric: JudgeRubric) -> bool:
+    """Validate before reducing verdicts to a single bit."""
+    flags = judge.gate_results
+    # JudgeResult is mutable, including after deserialization.
+    if not isinstance(flags, dict) or any(type(v) is not bool for v in flags.values()):
+        raise JudgeError("Hard gates require explicit boolean results.")
+    required = {g.name for g in rubric.hard_gates}
+    if required != flags.keys():
+        # EnsembleJudge can skip the fallback only after *all* rule
+        # checks ran and at least one rule already excluded this item.
+        rules = {g.name for g in rubric.hard_gates if g.evaluator == "rule"}
+        if (rules == flags.keys() and False in flags.values()
+                and judge.scores == {d.name: d.scale[0] for d in rubric.dimensions}):
+            return False
+        raise JudgeError(
+            f"Hard gates disagree with rubric. Missing {sorted(required - flags.keys())}, "
+            f"unexpected {sorted(map(str, flags.keys() - required))}."
+        )
+    return all(flags.values())
 
 
 def item_fitness(judge: JudgeResult, rubric: JudgeRubric) -> float:
     """Single-item fitness: 0 if any gate failed, else weighted soft score."""
-    if judge.any_gate_failed():
+    if not _gates_passed(judge, rubric):
         return 0.0
     return judge.weighted_score(rubric)
 
@@ -47,10 +69,11 @@ class CompositeFitness:
         self.last_per_item: list[PerItemScore] = []
 
     def evaluate(self, judge_results: Iterable[tuple[str, JudgeResult]]) -> float:
+        self.last_per_item = []  # Never expose stale successes after a failed batch.
         per_item: list[PerItemScore] = []
         for item_id, jr in judge_results:
+            passed = _gates_passed(jr, self.rubric)
             soft = jr.weighted_score(self.rubric)
-            passed = not jr.any_gate_failed()
             per_item.append(
                 PerItemScore(
                     item_id=item_id,

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "omegaprompt"
-version = "2.2.8"
+version = "2.3.0"
 description = "Provider-neutral prompt calibration engine with sensitivity-ranked meta-axes, hard-gate x soft-score fitness, walk-forward ship gates, guarded/expedition profiles, and explicit capability/risk reporting across Anthropic, OpenAI, Gemini, and local OpenAI-compatible backends. Optional sub-tools (mini-omega-lock, mini-antemortem-cli) distribute separately and plug in via the omegaprompt.preflight interface."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -82,6 +82,30 @@ exclude = [
     ".uv-cache",
     ".uv",
     "dist",
+    "*.log",
+    "*.py[cod]",
+    "__pycache__",
+    ".cache",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "examples/code_review/evaluation_results_gemma4.json",
+    "examples/code_review/validation_archive.json",
+    "examples/code_review/score_and_write.py",
+    "examples/*/_mainline_outputs",
+    "examples/*/_subagent_outputs",
+    "examples/*/_subagent_prompts",
+    "examples/*/variant_*_texts.txt",
+    "examples/*/claude_results.json",
+    "examples/*/quality_review*.json",
+    "examples/code_review/claude_full_validation_results.json",
+    "examples/code_review/claude_validation_outputs.json",
+    "examples/code_review/evaluation_results*.json",
+    "examples/code_review/mainline_results.json",
+    "examples/**/.env",
+    "examples/**/.env.*",
+    "examples/**/.local",
+    "examples/**/*.local",
 ]
 include = [
     "src/omegaprompt",
@@ -97,6 +121,13 @@ include = [
     "AGENT_TRIGGERS.md",
     "CHANGELOG.md",
     "pyproject.toml",
+    "EASY_README.md",
+    "EASY_README_KR.md",
+    "docs/*.md",
+    "docs/claims",
+    "docs/release/*.md",
+    "docs/release/releases",
+    # Keep runnable examples and their inputs separate from historical captures.
     "examples",
 ]
 

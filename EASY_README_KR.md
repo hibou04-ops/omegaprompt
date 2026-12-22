@@ -17,7 +17,48 @@ optimizer의 원시 정수는 설정한 `MetaAxisSpace` 목록의 인덱스입�
 
 ---
 
-## v2.2.8 — 측정 노이즈 사전검사
+## v2.3.0 — 새 답으로 바꿔도 될까요?
+
+답이 바뀐 두 문항에서 후보가 모두 이겼다고 해 봅시다. 한 문항만 거꾸로 채점했어도 한 승리가 패배로 바뀌어 동점이 됩니다. 새 Python 비교 기능으로 추가 채점에 비용을 쓰기 전에 이런 경우를 구분할 수 있습니다.
+
+2.3.0 설치 후 소스 폴더에서 아래 명령을 실행하세요. [예제](https://github.com/hibou04-ops/omegaprompt/blob/main/examples/evidence_comparison.py)는 합성 데이터만 쓰며 네트워크 연결이 필요 없습니다.
+
+```bash
+python examples/evidence_comparison.py
+```
+
+- **`SWITCH`**는 이 문항들에서 후보가 선택한 기준을 충족했다는 뜻입니다. 예제에서는 세 번 이기면 한 번 뒤집혀도 한 승리가 남습니다.
+- **`DEFER`**는 판정 보류입니다. 두 번 이긴 경우에는 동점 가능성이 있어 추가 채점을 시작하지 않습니다. 예제에서는 미리 고정한 산술 정답표로 재검사합니다.
+- **`KEEP`**이면 저장 점수가 충분히 오르지 않아 기존 설정을 유지합니다. **`BLOCK`**이면 후보가 필수 게이트를 통과하지 못했습니다.
+
+### 어떤 비교를 고를까요?
+
+| 확인하려는 내용 | 사용할 함수 |
+|---|---|
+| 기록한 점수가 채점 결과와 맞는가? | `replay_scores`로 한쪽을 재계산합니다. `compare_saved`는 핀이 있는 두 기록을 추가 호출 없이 비교합니다. |
+| 두 채점기가 동의하는가? | `compare_crossed`는 정확한 점수 일치를, `compare_margin`은 각 채점기에서 충분히 개선됐는지를 봅니다. |
+| 정답이 늘었는가? | 전체 정답 목록은 `bind_anchors`와 `compare_anchored`, 실제 두 답의 정오 판정은 `bind_verdicts`와 `compare_verified`를 씁니다. 둘 다 점수 차이 기준도 적용합니다. |
+| 문체보다 정확성이 중요한가? | `bind_objective`로 하락을 허용할 차원을 정합니다. `compare_objective`는 `KEEP`을 재검토할 때도 나머지 차원과 모든 필수 게이트를 보호합니다. |
+| 근거가 애매한가? | `truth_unknown` 뒤에는 `recheck_step`으로 독립적인 무오류 검사를 계획합니다. `bind_intersection`과 `compare_intersection`은 변경 행 오류가 각각 최대 하나인 완전한 두 표를 함께 씁니다. |
+
+파일 없이도 실행해 볼 수 있습니다. 각 쌍은 기존 답과 새 답의 정오를 나타내며 반환값은 정답 수가 얼마나 늘 수 있는지 보여 주는 하한과 상한입니다.
+
+```python
+from omegaprompt.core.judge_verdicts import verdict_bounds
+
+win = (False, True)
+assert verdict_bounds([win, win], max_bad_rows=1) == (0, 2)
+assert verdict_bounds([win, win, win], max_bad_rows=1) == (1, 3)
+```
+
+**답을 수집하기 전에** 규칙, 허용 오류, 최소 개선 폭을 정하세요. `PromptTarget`과 `LLMJudge` 조합에서는 양쪽의 설정을 `capture_context`로 각각 기록합니다. JSON 원문을 저장하고 `bind_evaluation`이 만든 핀은 따로 보관하세요. 핀은 기록이 달라졌는지 확인할 뿐 두 채점기가 같은 오답표를 썼는지는 알아낼 수 없습니다. 출처나 오류 한도, 원본을 믿기 어렵다면 보류하세요.
+
+분모에는 바뀌지 않은 문항도 넣습니다. 답이 달라진 문항이 `D`개라면 비교 한 번에 `max_scores`를 최소 `2 * D`로 정하세요. `extra_scores`는 실패를 포함한 채점 시도 횟수입니다. 탈락이 확실하면 일찍 멈출 수 있지만 마지막에 탈락하면 예산을 전부 쓸 수 있습니다. 원격 채점에는 입력과 응답이 전송되고 요금이 발생할 수 있으므로 먼저 권한을 확인하세요.
+
+**2.2.8에서 옮길 때** 기존 보정 절차, CLI, MCP, 산출물 파일은 그대로 사용합니다. 비교는 선택 사항입니다. 게이트에는 실제 불리언, 교집합 설정에는 일반 `dict`를 쓰세요. 원래 핀이 없으면 새로 평가합니다. 유리한 비교 결과로 실패한 검사를 덮어쓰지 마세요. [Python 안내](https://github.com/hibou04-ops/omegaprompt/blob/main/README.ko.md#64-저장된-평가-비교)와 [릴리스 노트](https://github.com/hibou04-ops/omegaprompt/blob/main/docs/release/releases/v2.3.0.md)에서 자세한 조건을 확인할 수 있습니다.
+
+<a id="v228--측정-노이즈-사전검사"></a>
+### 측정 노이즈 사전검사
 
 오프라인 `omegaprompt.runtime.verify_calibration_preflight()`의
 `noise_floor_mde` 기본값은 `None`입니다. 생략하거나 `None`을 전달하면
@@ -34,8 +75,8 @@ optimizer의 원시 정수는 설정한 `MetaAxisSpace` 목록의 인덱스입�
 calibration이나 독립 holdout 실험을 수행하지 않으며 로컬 통과는 일반화 성립이나
 배포 승인이 아닙니다.
 
-이 소스의 릴리즈 대상 버전은 `2.2.8`입니다. 게시는 별도 릴리즈 단계이므로
-[PyPI 2.2.8](https://pypi.org/project/omegaprompt/2.2.8/)과
+이 소스의 목표 버전은 `2.3.0`입니다. 패키지 게시 여부는 별도로 확인하세요.
+[PyPI](https://pypi.org/project/omegaprompt/)와
 [publish workflow 결과](https://github.com/hibou04-ops/omegaprompt/actions/workflows/publish.yml)에서
 공개 여부와 빌드 출처를 확인하세요. 버전 표기만으로 게시 완료를 입증하지 않습니다.
 아래 명령은 체크아웃한 소스를 설치하며 기본 GitHub Action도 해당 Action에 동봉된 소스를 설치합니다.
@@ -53,15 +94,15 @@ assert result["holdout_verified"] is False
 assert result["deployment_authorized"] is False
 ```
 
-MCP 1.x/2.x import 경로 호환 shim(`FastMCP` / `MCPServer`)을 포함합니다. 로컬 검증은 SDK 1.30.0으로 수행했으며 2.x runtime은 미검증이고, 선언된 지원 의존성은 `mcp>=1.0.0,<2.0.0`을 유지합니다.
+선택 사항인 MCP 서버는 `mcp>=1.0.0,<2.0.0`을 지원합니다.
 
 ## 시작 · 단독 사용 · 도킹
 
-**Open-source AI/ML verification** — Quiet precision. AI research guided by evidence.
+**예제 파일이 포함된 소스 폴더에서 시작하세요.**
 
 omega-lock 엔진으로 프롬프트 설정을 보정하고 CalibrationArtifact의 선언된 배포 기준을 검사합니다.
 
-Python 3.11 이상에서 실행합니다. 설치에는 인터넷이 필요합니다.
+Python 3.11 또는 3.12를 사용하세요. 저장소와 의존성을 내려받을 때는 네트워크가 필요합니다.
 
 ```bash
 git clone https://github.com/hibou04-ops/omegaprompt.git
@@ -72,36 +113,28 @@ omegaprompt check-artifact examples/reference/reference_artifact.json
 omegaprompt report examples/reference/reference_artifact.json --format json
 ```
 
-clone과 설치에는 인터넷이 필요하며 이후 검사는 오프라인입니다. 저장된 합성 artifact의 누락된 per-item 점수는 transfer 통과를 뜻하지 않습니다. 실제 보정은 provider 설정과 비용 확인이 필요합니다. omega-lock>=0.3.12,<0.4.0은 필수이며 두 mini 도구는 선택입니다.
+설치 후에는 키 없이 오프라인으로 무결성 검사와 보고서 출력을 할 수 있습니다. 저장된 산출물은 합성 예제입니다. 실제 평가에는 제공자 설정이 필요하며 요금이 발생할 수 있습니다.
 
-[실제 연결 방식과 입력·출력](https://github.com/hibou04-ops/omega-lock/blob/main/DOCKING.md) · [전체 안내](README.md). 두 mini 도구의 직전 검증 조합은 omegaprompt 2.2.0이며, 별도 배포 패키지입니다.
+`omega-lock>=0.3.12,<0.4.0`은 자동으로 설치됩니다. 두 mini 패키지는 사전검사를 위한 선택 사항입니다.
+
+[실제 연결 방식과 입력·출력](https://github.com/hibou04-ops/omega-lock/blob/main/DOCKING.md) · [전체 안내](https://github.com/hibou04-ops/omegaprompt/blob/main/README.ko.md)
 
 MCP는 해당 배포명의 `[mcp]` extras와 기존 서버 명령을 사용합니다. 기존 FastMCP 계약은 SDK `>=1.0.0,<2.0.0` 범위로 유지합니다.
 
 
 ## 이야기 (60초)
 
-prompt를 튜닝하고 있다고 해봅시다. 예제 입력 20개를 만들고, prompt를 몇 가지 버전으로 그 예제들에 돌려본 뒤, 가장 점수가 좋은 걸 고릅니다. 좋아 보이네요. 그래서 출시합니다.
-
-**이틀째, 그게 방금 교체한 이전 prompt보다 더 못합니다.**
-
-무슨 일이 벌어진 걸까요? 당신의 예제 20개는 아주 작은 표본이었습니다. "이긴" prompt가 이긴 건 더 나아서가 아니라, *바로 그 20개 예제에* 우연히 잘 맞아떨어졌기 때문입니다. 그 20개가 다루지 못한 입력을 가진 실제 트래픽이 들어오는 순간, 당신이 믿었던 점수는 증발해 버립니다.
-
-여기엔 이름이 있습니다. 바로 **overfit**입니다. 그리고 1990년대부터 머신러닝에서 표준이었던 해결책도 있죠 — 예제 일부를 따로 떼어 두고, 나머지로 튜닝한 다음, 떼어 둔 예제에서도 여전히 통할 때만 그 결과를 믿는 겁니다. 대부분의 prompt 워크플로는 이 단계를 건너뜁니다. omegaprompt가 바로 그 단계입니다.
+점수가 가장 높은 프롬프트를 골랐다면 그 예제들은 이미 선택에 사용됐습니다. 처음 보는 입력에서는 전혀 다른 실수가 나올 수 있습니다. 보정 전에 평가용 문항을 따로 남겨 두고, 점수를 보기 전에 어떤 결과가 나오면 멈출지도 정하세요.
 
 ---
 
 ## omegaprompt가 실제로 하는 일
 
-세 가지를 넘겨줍니다:
+1. **데이터**에는 입력과 가능한 경우 참조 답안을 담습니다.
+2. **평가 기준표**에는 점수를 매길 항목과 반드시 지켜야 할 규칙을 적습니다.
+3. **후보 목록**에는 비교할 프롬프트를 넣습니다.
 
-1. **dataset** — 당신의 예제 입력들 (그리고 가능하면, 좋은 답이 어떤 모습인지).
-2. **rubric** — 답을 어떻게 채점할지 (규칙, 또는 "모델한테 채점을 시킨다").
-3. **후보 prompt 몇 개** — 비교하고 싶은 버전들.
-
-omegaprompt는 dataset을 두 더미로 나눕니다: 튜닝에 써도 되는 **train** 더미와, 절대 *엿보면 안 되는* **held-out** 더미. train 더미만 써서 가장 좋은 prompt를 찾은 다음, 그 우승작을 held-out 더미에서 채점합니다. 우승작이 한 번도 본 적 없는 예제에서도 여전히 잘하면, 좋습니다 — 일반화된 거예요. 무너지면, overfit된 prompt를 production에 닿기 **전에** 잡아낸 겁니다.
-
-이게 전부입니다. 이 페이지의 나머지를 읽어도 되고, 그냥 이것만 기억해도 됩니다: **튜닝에 쓰지 않은 예제에서 당신의 우승 prompt를 다시 시험한다.**
+학습 파일과 평가 파일은 사용자가 따로 준비합니다. 학습 데이터로 설정을 고른 뒤, 평가용 문항에 같은 설정을 적용합니다. 같은 문항을 반복하면 일관성을 확인할 수 있습니다. 독립적인 평가를 하려면 후보를 고를 때 쓰지 않은 문항을 남겨 두세요.
 
 ---
 
@@ -115,70 +148,61 @@ pip install omegaprompt
 
 ## 지금 바로 해보기 — API key도, 인터넷도 필요 없음
 
-가짜 in-memory 모델로 완전히 오프라인에서 돌아가는 예제가 내장돼 있어서, 한 푼도 쓰지 않고 key 설정도 없이 결과가 어떤 모양인지 볼 수 있습니다:
+설치 후 소스 폴더에서 다음 명령을 실행하면 합성 데이터로 만든 보고서와 두 평가의 비교 결과를 확인할 수 있습니다.
 
 ```bash
-# 1. Produce the example result (deterministic — same numbers every time)
-python examples/reference/reproduce_reference_artifact.py
-
-# 2. Read it as a human-friendly report
+python examples/demo_replay.py
 omegaprompt report examples/reference/reference_artifact.json
+python examples/evidence_comparison.py
 ```
 
-리포트는 **baseline** 점수(튜닝 안 한 당신의 prompt), **calibrated** 점수(train 더미에서의 우승작), 그리고 **held-out** 점수(우승작이 한 번도 본 적 없는 예제에서의 점수)를 보여줍니다. 핵심은 마지막 두 점수 사이의 간격입니다: 간격이 작으면 일반화된 것이고, 간격이 크면 overfit된 겁니다.
-
-> **이 예제에 관한 솔직한 한마디:** 번들로 들어 있는 dataset의 두 더미는 같은 항목을 공유하지 않습니다. 그래서 "held-out 항목 하나하나가 따라가는가?"라는 가장 세밀한 검사는 맞춰 볼 대상이 없어 건너뛰었다고 보고합니다. 그래도 이 예제는 *간격* 검사가 동작하는 모습은 보여줍니다. 당신의 데이터에서 두 더미가 항목 id를 공유하면, 항목별 검사도 함께 작동합니다. 그러니 이 예제는 "모든 검사가 발동했다"가 아니라 "간격 검사가 통과했다"로 읽으세요.
+보정 전 기준 점수, 학습 데이터에서 선택한 설정의 점수, 평가용 문항에서의 점수를 비교하세요. 예제는 격차 검사를 통과했습니다. `MISSING_PER_ITEM_SCORES`는 문항별 상관을 측정하지 못했다는 뜻입니다. 격차만으로 새 입력의 성능까지 알 수는 없습니다.
 
 ---
 
 ## 결과 읽기
 
-결과는 JSON 파일 하나입니다. 주로 신경 쓸 필드는 두 개예요:
-
-- **`.status`** — `OK`면 prompt가 held-out 검사를 통과했다는 뜻입니다. 그 외엔 통과 못 한 거고요.
-- **`.ship_recommendation`** — 쉬운 말로 된 판정: `ship`, `hold`, `experiment`, `block`.
-
-이게 다입니다. 예쁜 버전이 필요하면, `omegaprompt report`가 그 JSON을 pull request에 붙여 넣을 수 있는 읽기 좋은 점수표로 바꿔 줍니다.
+- **`.status`**는 실행 상태입니다. `OK`여도 실제로 어떤 검사를 했고 무엇을 완화했는지 확인하세요.
+- **`.ship_recommendation`**은 `ship`, `hold`, `experiment`, `block` 중 하나입니다. 최종 배포 결정은 별도입니다.
 
 ---
 
 ## 내 prompt에 직접 돌려보기
 
-오프라인 예제가 이해되고 나면, 실제 데이터와 실제 모델로 겨눠 보세요. flag는 멘탈 모델이 자리 잡은 뒤에만 필요합니다:
+서로 겹치지 않는 학습·평가 파일과 평가 기준표, 후보 목록을 준비하세요. 아래 예제는 Anthropic과 OpenAI에 데이터를 보내며 요금이 발생할 수 있습니다. 두 제공자의 인증 정보를 미리 안전하게 설정하세요.
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
-
 omegaprompt calibrate train.jsonl \
-  --test test.jsonl \          # the held-out pile it's NOT allowed to tune on
-  --rubric rubric.json \       # how to score answers
-  --variants variants.json \   # your candidate prompts
+  --test test.jsonl \
+  --validation-mode disjoint \
+  --rubric rubric.json \
+  --variants variants.json \
   --target-provider anthropic \
+  --judge-provider openai \
+  --max-gap 0.25 \
   --output artifact.json
 ```
 
-그런 다음 결과를 똑같은 방식으로 읽으세요: `omegaprompt report artifact.json`.
+`omegaprompt report artifact.json`으로 결과를 읽습니다. 검사를 통과하지 못했을 때도 저장된 보고서에서 원인을 살펴볼 수 있습니다.
 
 ---
 
 ## 두 가지 실행 방식
 
-- **careful (기본값):** 무언가 조용히 대충 넘어가려 하면 — 사실은 일을 못 하는 모델, 충분히 좋지 않은 채점기, 말없는 fallback 같은 것 — 멈춰 서서 알려 줍니다. 모든 게 괜찮은 척하지 않아요. 진짜 일에는 이걸 쓰세요.
-- **quick:** 그런 지름길을 통과시켜서 로컬에서 빠르게 이것저것 찔러볼 수 있게 해 줍니다. 하지만 어떤 지름길을 탔는지 전부 적어 두기 때문에, 실행 결과는 여전히 스스로에게 솔직합니다.
+- **`guarded`**가 기본값입니다. 제공자의 기능과 평가 조건을 엄격하게 검사합니다.
+- **`expedition`**은 탐색을 위해 일부 조건을 완화하고 그 내역을 남깁니다. 점수와 함께 검토하세요.
 
 ---
 
 ## 당신이 이미 쓰는 eval 위에서 돌아갑니다
 
-지금 쓰는 설정을 버릴 필요 없습니다. 오늘 좋은 prompt를 *찾는 데* 무엇을 쓰든, omegaprompt는 그 뒤에 자리 잡고 그 도구가 답하지 않는 하나의 질문에 답합니다: *이 우승작이 튜닝하지 않은 데이터에서도 버티는가?* 당신의 기존 예제는 train/held-out의 출처가 되고, 당신의 기존 채점 방식은 rubric이 됩니다.
+기존 입력은 데이터로, 채점 규칙은 평가 기준표로, 후보 설정은 변형 목록으로 옮깁니다. 다른 도구의 결과는 변환이 필요할 수 있습니다. 채점기를 선택할 때 [제공자별 기능표](docs/provider-capabilities.md)를 확인하세요.
 
 ---
 
 ## 쓸 만할 때 (그리고 아닐 때)
 
-**쓸 만할 때**: 당신 말고 누군가가 그 prompt를 신뢰해야 할 때 — 팀원, ops, compliance, 아니면 6개월 뒤의 나 자신 — 또는 prompt 변경을 분위기가 아니라 리뷰 가능한 것으로 만들고 싶을 때.
-
-**과할 때**: 아무도 리뷰하지 않는 1회용 즉석 prompt. playground에서 출력 열 개를 눈으로 훑어보는 게 만족스럽다면, 그렇게 하세요 — 이 도구는 거기서 당신에게 아무것도 더해 주지 않고, 그래도 괜찮습니다.
+변경 이유와 검증 근거를 동료가 다시 확인해야 한다면 평가 기록을 남길 가치가 있습니다. 일회성 초안을 읽어 보는 작업에는 직접 검토만으로 충분할 수 있습니다.
 
 ---
 

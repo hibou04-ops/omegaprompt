@@ -1,6 +1,6 @@
 # omegaprompt
 
-**Provider-neutral prompt calibration with explicit gates.** Search configurations on training data, score the winner on a separately supplied test slice, and inspect declared gap, hard-gate and profile checks. Paired replay measures repeat consistency; independent holdout needs cases excluded from selection.
+**Provider-neutral prompt calibration with explicit gates.** Select configurations on training data and check scores, hard gates and execution policy on a supplied test set. Paired replay measures consistency. An independent holdout requires cases excluded from selection.
 
 [![CI](https://github.com/hibou04-ops/omegaprompt/actions/workflows/ci.yml/badge.svg)](https://github.com/hibou04-ops/omegaprompt/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/pypi/l/omegaprompt?color=blue&label=license&cacheSeconds=3600)](LICENSE)
@@ -64,7 +64,22 @@ Trust docs: [trust model](docs/trust-model.md) · [toolkit positioning](docs/too
 
 ---
 
-## v2.2.8 — Measured-noise preflight
+## v2.3.0 — Comparing saved answers
+
+A candidate can earn a higher average while the evidence for more correct answers is still inconclusive. In 2.3.0 you can keep both evaluations, check the scores offline and choose what extra evidence a change must pass. These are opt-in Python calls. Existing calibration and artifact gates still run as before.
+
+[Choose a comparison](#64-comparing-saved-evaluations) · [Offline example](https://github.com/hibou04-ops/omegaprompt/blob/main/examples/evidence_comparison.py) · [Release notes and migration](https://github.com/hibou04-ops/omegaprompt/blob/main/docs/release/releases/v2.3.0.md)
+
+From a 2.3.0 source checkout with the package installed, run the synthetic example without keys or network access.
+
+```bash
+python examples/evidence_comparison.py
+```
+
+Three changed wins can survive one row reversing. Two wins can turn into a tie. The example shows why the second case returns `DEFER` before any extra scoring, how an exact recheck works and when unchanged answers give `KEEP`.
+
+<a id="v228--measured-noise-preflight"></a>
+### Measured-noise preflight
 
 The offline `omegaprompt.runtime.verify_calibration_preflight()` hook defaults
 `noise_floor_mde` to `None`. Omitting it or passing `None` yields
@@ -82,8 +97,8 @@ power. Every result keeps `holdout_verified=False` and
 holdout experiment, and a local pass establishes neither generalization nor
 deployment approval.
 
-This source tree targets version `2.2.8`. Publication is a separate release step:
-check [PyPI 2.2.8](https://pypi.org/project/omegaprompt/2.2.8/) and the
+This source tree targets version `2.3.0`. Publication is a separate step.
+Check [PyPI](https://pypi.org/project/omegaprompt/) and the
 [publish workflow results](https://github.com/hibou04-ops/omegaprompt/actions/workflows/publish.yml)
 for public availability and build provenance. The version number alone is not a
 publication receipt. The commands below install checked-out source. The default
@@ -102,15 +117,15 @@ assert result["holdout_verified"] is False
 assert result["deployment_authorized"] is False
 ```
 
-Includes an MCP 1.x/2.x import-layout compatibility shim (`FastMCP` / `MCPServer`). Local verification used SDK 1.30.0; SDK 2.x runtime behavior is not verified, and the declared supported dependency remains `mcp>=1.0.0,<2.0.0`.
+The optional MCP server still requires `mcp>=1.0.0,<2.0.0`. The import shim alone does not establish SDK 2.x support.
 
 ## Start here · Standalone use · Integration/Docking
 
-**Open-source AI/ML verification** — Quiet precision. AI research guided by evidence.
+**Start with the checked-in example, then prepare your own test cases.**
 
 Calibrate prompt configurations through omega-lock and inspect CalibrationArtifact JSON against declared ship gates.
 
-Requires Python 3.11+. Installation needs internet.
+Use Python 3.11 or 3.12. Cloning and installing dependencies requires network access.
 
 ```bash
 git clone https://github.com/hibou04-ops/omegaprompt.git
@@ -121,32 +136,23 @@ omegaprompt check-artifact examples/reference/reference_artifact.json
 omegaprompt report examples/reference/reference_artifact.json --format json
 ```
 
-Cloning and installing need internet; the integrity check and report run offline without API keys. The stored deterministic artifact is synthetic evidence. Its missing per-item scores do not prove transfer. Live calibration needs a configured provider and may incur cost.
+The integrity check and report run offline without API keys. The stored artifact is synthetic. Live calibration requires configured providers and may incur costs.
 
-omega-lock>=0.3.12,<0.4.0 is required and installed automatically. Both mini packages are optional, separately installed preflight producers. PreflightReport feeds derive_adaptation_plan; antemortem is a parallel pre-implementation review tool. promptfoo and DSPy require caller-authored conversion into Dataset/PromptVariants or rules; there is no native one-click adapter.
+`omega-lock>=0.3.12,<0.4.0` is installed automatically. The two optional mini packages produce preflight data for `derive_adaptation_plan`. Convert external datasets, variants or rules to omegaprompt types before use.
 
 [Docking contracts and runnable data handoff](https://github.com/hibou04-ops/omega-lock/blob/main/DOCKING.md) · [Full guide](README.md).
 
 MCP: install the distribution with `[mcp]` and use its existing server executable. FastMCP support is bounded to MCP SDK `>=1.0.0,<2.0.0`; tool names are retained; classify_traps gains optional validation inputs.
 
 
-## Your prompt is overfit to your eval set — and you don't know it
+<a id="your-prompt-is-overfit-to-your-eval-set--and-you-dont-know-it"></a>
+## What a higher training score leaves open
 
-You tune a handful of prompt variants against your 30-example eval set. Variant #5 wins — 4.8/5. You ship it.
+A variant that wins on examples used for tuning can lose on different inputs. A shift in task mix, judge drift and selection on too few examples can all produce that pattern. Keep the test cases out of selection and review the actual losses before attributing a cause.
 
-A week later, production quality is *worse* than before. Why?
-
-Because 4.8 was the score on **the exact examples you tuned against**. You didn't measure a prompt — you memorized an answer key. That's overfitting, and your eval tool reported PASS because that's all it was asked to do. ML solved this in the 1990s with a train/test split. Most prompt workflows still ship without one.
-
-`omegaprompt` is a configurable workflow that catches this **before** you ship:
-
-1. It tunes your prompt on a **train** slice (across system prompt, few-shot, reasoning effort, output budget, response-schema mode, tool policy).
-2. It **re-tests the winner on a held-out slice it never tuned on**.
-3. It **ships only if held-out performance tracks train performance** — two thresholds you declare *before* scoring, so nobody quietly lowers the bar to make a prompt pass.
-
-Then one line in CI makes a "small prompt tweak" fail the build if it silently degrades quality.
-
-> A gate failure identifies a failed declared check on supplied data; it does not establish future production behavior.
+1. Select the configuration on the training set.
+2. Evaluate it on the test file you supplied. Declare whether those items repeat the training cases or form a separate holdout.
+3. Apply the predeclared checks in CI. To compare two variants on a common test set, save both evaluations as described in [section 6.4](#64-comparing-saved-evaluations).
 
 ---
 
@@ -159,7 +165,7 @@ omegaprompt performs prompt calibration as well as downstream artifact gating. p
 
 https://github.com/user-attachments/assets/d4308cc3-b8c1-4bb7-b67d-f763e6c26f11
 
-The fastest way to watch the gate run is the deterministic offline replay. It uses built-in in-memory model + judge stand-ins, so it needs **no provider keys and makes no network calls** — every run is byte-identical:
+After cloning and installing, `demo_replay.py` checks the reference artifact and prints the stored synthetic demonstration. Replay needs no keys and makes no network calls.
 
 ```bash
 git clone https://github.com/hibou04-ops/omegaprompt.git
@@ -169,7 +175,7 @@ cd omegaprompt && pip install -e .
 PYTHONIOENCODING=utf-8 python examples/demo_replay.py
 ```
 
-You'll see the actual gate output:
+Selected fields from the reference run are shown below.
 
 ```
 status: OK
@@ -179,7 +185,7 @@ neutral_fitness:    0.4250     # baseline prompt, no tuning
 calibrated_fitness: 0.9250     # winner on the TRAIN slice
 uplift_percent:     117.65%    # how much tuning helped on TRAIN
 test_fitness:       0.9250     # SAME winner on the HELD-OUT slice
-generalization_gap: 0.00%      # train vs held-out — small gap = it transferred
+generalization_gap: 0.00%      # relative gap on these synthetic cases
 kc4_status:         MISSING_PER_ITEM_SCORES
 ```
 
@@ -189,7 +195,7 @@ Turn that same artifact into a one-command CI verdict:
 
 ```bash
 omegaprompt gate examples/reference/reference_artifact.json
-# exit 0 = clear to ship · 1 = ship-blocked (overfit / unmeasured) · 2 = environment/load error
+# exit 0 = gate passed, 1 = blocked, 2 = environment/load error
 
 omegaprompt gate examples/reference/reference_artifact.json --format json   # machine summary for CI
 ```
@@ -204,21 +210,21 @@ omegaprompt check-artifact examples/reference/reference_artifact.json --strict
 
 ## Run it for real — your dataset, your provider
 
-```bash
-export ANTHROPIC_API_KEY=...      # or OPENAI_API_KEY / GEMINI_API_KEY — or run keyless against Ollama
+Use separate train and test files and configure both providers securely before running this paid example.
 
+```bash
 omegaprompt calibrate train.jsonl \
-  --test test.jsonl \                    # held-out slice the winner is re-tested on
-  --rubric rubric.json \                 # your judging rubric
-  --variants variants.json \             # candidate system prompts + few-shot
+  --test test.jsonl \
+  --validation-mode disjoint \
+  --rubric rubric.json \
+  --variants variants.json \
   --target-provider anthropic \
-  --judge-provider openai \              # cross-vendor judge avoids self-grading bias
-  --min-kc4 0.5 \                        # held-out transfer gate, declared up front
-  --max-gap 0.25 \                       # max allowed train↔held-out gap
+  --judge-provider openai \
+  --max-gap 0.25 \
   --output artifact.json
 ```
 
-`--min-kc4` is the **held-out transfer gate** and `--max-gap` is the **max train↔held-out gap** — both are thresholds you set *before* scoring. Output is a single JSON `CalibrationArtifact` with a verdict: `.status` is `OK` / `FAIL_KC4_GATE` / `FAIL_HARD_GATES`, and `.ship_recommendation` is `ship` / `hold` / `experiment` / `block`. `calibrate` **exits non-zero** when the verdict isn't ship-clean, so it gates straight from the command line. Render it for a PR or review:
+Set the thresholds before calibration. Here `--max-gap` limits the relative fitness gap. `--min-kc4` applies when item scores can be paired. A disjoint split has no paired correlation. Review `status`, `ship_recommendation` and the recorded checks in the resulting `CalibrationArtifact`.
 
 ```bash
 omegaprompt report artifact.json > report.md            # Markdown (default)
@@ -230,11 +236,11 @@ omegaprompt report artifact.json --format json          # stable, schema-version
 
 ## Drop it into CI — a prompt A/B test that fails the build
 
-A prompt change is a code change. Gate it like one. The dedicated **`omegaprompt gate`** command is the CI hero: it fuses an offline integrity audit with the held-out transfer/gap (overfit) verdict and **exits `0` (ship) / `1` (block) / `2` (environment)**. The repo ships a GitHub composite Action so it's one `uses:` line:
+`omegaprompt gate` checks artifact integrity and the stored gate verdict. Exit codes are `0` for pass, `1` for block and `2` for an environment or input error. Use the versioned Action below once its tag is available.
 
 ```yaml
 # .github/workflows/prompt-audit.yml
-- uses: hibou04-ops/omegaprompt@v2.2.8
+- uses: hibou04-ops/omegaprompt@v2.3.0
   with:
     artifact: artifact.json          # a CalibrationArtifact you produced in a prior step
     format: json                     # machine-readable gate summary
@@ -273,20 +279,19 @@ Also installed: `omegaprompt-mcp` (the agent server launcher) and `omegacal` (a 
 
 ## "Is my prompt overfit?" — one machine-readable number
 
-The two numbers that answer this — the **transfer correlation** (per-item train↔held-out agreement) and the **train↔held-out gap** — are surfaced as one prominent block you can read from code or CI:
+Read the verdict alongside the paired correlation and the relative gap. Check which measurements were available before interpreting the result.
 
 ```python
-from omegaprompt import extract_overfit_metrics
-import json
+from omegaprompt import extract_overfit_metrics, load_artifact
 
-artifact = json.load(open("artifact.json"))
+artifact = load_artifact("examples/reference/reference_artifact.json")
 m = extract_overfit_metrics(artifact)
 print(m.overfit_verdict)        # GENERALIZES / OVERFIT / UNVERIFIABLE / UNKNOWN
 print(m.transfer_correlation)   # per-item r, or None when the split is disjoint
-print(m.generalization_gap)     # train fitness minus held-out fitness
+print(m.generalization_gap)     # relative fitness gap
 ```
 
-The same block is embedded in `omegaprompt report --format json` and `omegaprompt gate --format json`, so a CI step (or a coding agent) can read the verdict without parsing prose. This is a **pure read** over the existing artifact — it adds no field, so the artifact schema stays `2.0` and every golden hash is byte-stable.
+The reference artifact reports `GENERALIZES` because its declared gate passed, with `transfer_correlation=None`. That label alone cannot establish generalization. Inspect `transfer_correlation_status` and the split design. The same summary appears in `omegaprompt report --format json` and `omegaprompt gate --format json`.
 
 ---
 
@@ -308,19 +313,17 @@ Then it re-tests the winning configuration on the **held-out** slice and applies
 - **Paired consistency gate** (`--min-kc4`): Pearson correlation on the same cases must meet the declared threshold. Failure means that consistency check failed, not proof of overfitting. An independent disjoint holdout has no paired correlation and uses the gap and hard-gate checks.
 - **Max gap gate** (`--max-gap`): the train↔held-out fitness gap must stay under your declared ceiling.
 
-Both thresholds are set **before** scoring. There's no lowering the bar after you see results.
-
-> **On terminology:** this is **held-out validation** — a held-out test slice, not time-series forecasting. Prompts aren't a time series, so there's no real "future" to walk into; it's a holdout split. (The underlying calibration engine still names the routine `walk-forward` internally; in plain terms, read it as *holdout*.)
+Set thresholds before scoring. The runtime calls this evaluation walk-forward. Only cases withheld from selection can provide an independent holdout.
 
 ### Two modes
 
-- **Strict mode** (default) — silent schema fallbacks, placeholder providers, or non-ship-grade judges **raise** instead of passing quietly, and the held-out gates use tight defaults. Use this for anything you'll ship.
-- **Fast mode** — allows those relaxations for quick local exploration, but **records every one** on the artifact so the looser run stays auditable. Looser default gates.
+- **`guarded`** is the default. It rejects unsupported judge and schema paths and applies the stricter validation policy.
+- **`expedition`** permits recorded relaxations for exploration. Check capability events and risk flags before relying on the result.
 
 ### Providers and agents
 
-- **Provider adapters:** Anthropic, OpenAI, Gemini, a generic `local` OpenAI-compatible adapter, and a dedicated keyless **`ollama`** adapter (local `http://localhost:11434/v1`). Other OpenAI-compatible backends (vLLM, llama.cpp, and any `base_url`: Azure, Groq, Together, OpenRouter) are reached through the `local` adapter — so the full provider set is `anthropic / openai / gemini / local / ollama / vllm / llama_cpp`. The same artifact replays across vendors because the axes are semantic, not vendor-specific knobs. Use a **cross-vendor judge** (e.g. Anthropic target, OpenAI judge) so the grader isn't a peer of the thing it's grading.
-- **MCP server (8 tools):** `calibrate`, `evaluate`, `report`, `diff`, `measure_sensitivity`, `grade`, `preflight`, `classify_traps` — so a coding agent can run the gate and read the verdict before opening a PR. *(The MCP tool set is frozen at 8; the new `gate` command is CLI- and Python-only, not an MCP tool.)*
+- The [capability matrix](docs/provider-capabilities.md) lists Anthropic and OpenAI as ship-grade judges, Gemini as a target with a non-ship-grade judge path, and local backends as experimental. Selecting another provider can reduce self-grading but cannot exclude correlated mistakes.
+- MCP exposes `calibrate`, `evaluate`, `report`, `diff`, `measure_sensitivity`, `grade`, `preflight` and `classify_traps`. Use `gate` via CLI or Python. Saved-answer comparisons are Python-only.
 
 ```bash
 pip install "omegaprompt[mcp]"
@@ -376,6 +379,8 @@ License: Apache 2.0 · Copyright (c) 2026 hibou · PyPI: [omegaprompt](https://p
 - [4. Key abstractions](#4-key-abstractions)
 - [5. The calibration pipeline](#5-the-calibration-pipeline)
 - [6. The three judges](#6-the-three-judges)
+  - [6.4 Comparing saved evaluations](#64-comparing-saved-evaluations)
+  - [6.7 Rechecking or combining evidence](#67-rechecking-or-combining-evidence)
 - [7. Provider adapters](#7-provider-adapters)
 - [8. The CalibrationArtifact (schema v2.0)](#8-the-calibrationartifact-schema-v20)
 - [9. CLI surface](#9-cli-surface)
@@ -401,19 +406,19 @@ License: Apache 2.0 · Copyright (c) 2026 hibou · PyPI: [omegaprompt](https://p
 
 ## 1. Problem statement
 
-Prompt engineering in production settings has four failure modes that no amount of manual iteration resolves, because each one is structural rather than a matter of skill.
+Four sources of error can affect how you interpret a calibration result.
 
 ### 1.1 Overfitting to the training set
 
-A practitioner curates a small set of example inputs, iterates prompt variants against them, picks the top scorer, and ships. On day two of production, the prompt encounters inputs the training set did not represent, and the quality gap between *"scored 4.8 on the examples I picked"* and *"scores 4.8 on inputs I will receive"* opens up. This is the textbook definition of overfitting. The defense has been known since the 1990s: a held-out test slice that the optimiser never sees, evaluated only at ship time, under a correlation threshold declared before the scores are computed. Every ML curriculum teaches this. Nearly every prompt-engineering workflow skips it.
+Selection favors variants that fit the training examples, including their quirks. Reserve test cases before tuning and keep them out of subsequent selection. Repeating a training item can reveal instability but cannot measure performance on unseen items.
 
 ### 1.2 Self-agreement bias in LLM-as-judge
 
-When the target model and the grading model come from the same vendor — or worse, are the same model — the judge's biases overlap with the target's biases. A response that flatters the vendor's training distribution can pass grading that a disinterested second vendor would fail. The judge is then not an independent assessor but a peer. Standard defences (stronger judge, different model, different vendor) require the pipeline to treat the two call sites as *independent* at the API boundary, not as "pick one API key and reuse it."
+A judge may reward familiar style or overlook an error it would make itself. Configure the target and judge separately. A different vendor can still share the same blind spot, so use an independently checked criterion when correctness matters.
 
 ### 1.3 Vendor-coupling in calibration axes
 
-Most prompt-optimisation tools inherit their search axes from the most convenient vendor's API surface: `temperature`, `top_p`, `max_tokens`, `effort`, `thinking_enabled`. These names are artefacts of a specific API contract. Calibrating with them couples the calibration *discipline* to a particular vendor's ergonomics, and the artifact becomes unreadable when the target model migrates. A search that discovered *"effort = high improves this task"* is also a search that cannot be replayed on a model with no effort parameter.
+A setting such as reasoning effort may have no equivalent on another backend. The adapter translates each axis and records unsupported or weakened capabilities. Review those events before comparing results.
 
 ### 1.4 Hidden fallbacks and silent degradation
 
@@ -637,7 +642,7 @@ Around a neutral-parameter baseline, the searcher perturbs each meta-axis across
 
 ### 5.3 Top-K unlock
 
-The top `--unlock-k` axes by Gini delta enter the grid-search subspace. The rest stay locked at their neutral values. This cuts search cost from `Π(|axis|)` over all axes to `Π(|axis|)` over the top-K, typically a 5–20× reduction for `k=3`.
+The top `--unlock-k` axes by Gini delta enter grid search. The rest stay locked at neutral values. Grid size is the product of the unlocked axis lengths.
 
 ### 5.4 Grid search
 
@@ -649,15 +654,13 @@ The training-best parameters are evaluated using a separate PromptTarget instanc
 
 ### 5.6 Held-out transfer gate (per-item correlation)
 
-The Pearson correlation between train per-item scores and test per-item scores (on the shared dataset ids) is compared to `--min-kc4`. The generalisation gap `|train - test| / |train|` is compared to `--max-gap`. A failure on either sets `status = FAIL_KC4_GATE` and `ship_recommendation = HOLD`. Both thresholds are recorded on the artifact; they cannot be lowered after the fact.
+Set `CalibrateTuning.validation_mode` before calibration. The relative gap is `abs(train - test) / abs(train)` for a nonzero baseline. Inspect `gap_status` for the zero-baseline case. The gate compares the gap to `--max-gap` and, when computed, the Pearson correlation to `--min-kc4`.
 
-**Transfer-gate semantics by validation_mode (v1.5+).** The transfer gate is a per-item correlation, so it is only meaningful when train and test slices share the *same* item ids — a "paired replay". On an ordinary disjoint train/test split the slices have no shared ids and the per-item correlation is structurally unmeasurable; the gate degenerates to the gap-only check. To make this explicit, `CalibrateTuning.validation_mode` accepts:
+- `auto` retains compatibility. Fewer than three shared IDs cannot support the paired calculation.
+- `paired` requires matching ID sets with at least three items and matching inputs and references. A constant score series can still leave correlation unmeasured.
+- `disjoint` rejects overlapping IDs and duplicate input text across the split. Check the gap and hard gates. Disjoint IDs alone cannot exclude related examples or prior exposure.
 
-- `"auto"` (default, backward-compat): compute the per-item correlation only when slices share ≥3 ids; otherwise record a noncomputed status.
-- `"paired"`: caller asserts shared ids by design. Raises `ValueError` if overlap < 3 — a paired run with no overlap is a setup bug, not a free pass.
-- `"disjoint"`: caller asserts no shared ids by design. Overlapping IDs raise an input error. For disjoint IDs the gate is gap-only; unmeasured correlation is not a correlation pass.
-
-If you run a normal held-out split (disjoint ids), set `validation_mode="disjoint"` to make the artifact's lack of `kc4_correlation` self-documenting. Use `"paired"` when you score two prompts on the *same* items and want the per-item correlation as a stability signal.
+An unmeasured correlation is never a correlation pass. See [validation modes](docs/profiles-and-risk-boundaries.md) and the [trust model](docs/trust-model.md).
 
 ### 5.7 Artifact emission
 
@@ -732,7 +735,7 @@ Evaluates only hard gates that declare `evaluator="rule"` in the rubric. Each ru
 
 ### 6.3 EnsembleJudge
 
-Runs `RuleJudge` first. If any rule gate fails, the result short-circuits with the rule gate results and no LLM call. If every rule gate passes, escalates to the fallback judge (typically `LLMJudge`) for dimension scoring and judge-gate evaluation. The two judges' gate results are merged on return. In practice, `EnsembleJudge` recovers ~0.5–0.9× the LLM-judge cost depending on how often responses fail structural gates.
+`EnsembleJudge` runs all rule checks first. An explicit failure skips the fallback judge and returns minimum scores. When the rules pass, the fallback supplies dimensions and the remaining judge gates. Savings depend on the number of skipped calls and their cost.
 
 ```python
 from omegaprompt import EnsembleJudge, LLMJudge, RuleJudge, make_provider
@@ -743,6 +746,143 @@ rule = RuleJudge(checks=[default_no_refusal(), json_object_check("format_valid")
 llm = LLMJudge(provider=judge_provider)
 judge = EnsembleJudge(rule_judge=rule, fallback=llm)
 ```
+
+### 6.4 Comparing saved evaluations
+
+Use these **opt-in Python APIs** when the question is whether to replace a baseline on one fixed test set. The left arm is the baseline, the right arm the candidate. The comparison reads two original `EvalResult` JSON strings from `PromptTarget.evaluate`. A `CalibrationArtifact`, a report or two rounded averages cannot substitute for the rows.
+
+The default calibration pipeline still selects configurations on training data. Its `validation_mode="paired"` remeasures the same cases for consistency. A disjoint holdout checks other cases. Neither mode runs the comparisons below. The CLI, MCP, artifact schema v2.0, preflight, `diff` and `gate` keep their separate roles. A local `SWITCH` never authorizes deployment or clears a failed gate.
+
+#### Choose the question before looking at answers
+
+Import the modules below from `omegaprompt.core`. Let `N` be the full item count and `D` the number of pairs with unequal raw strings, including whitespace changes. Each row describes a separate choice. Running several comparisons adds their costs.
+
+| Question | Entry point | Decision rule | Extra judge calls |
+|---|---|---|---|
+| Do the saved scores add up? | `replay.replay_scores` | Recompute one run or raise `JudgeError` | 0 |
+| Did the candidate score higher? | `paired.compare_saved` | Candidate gates pass and mean gain exceeds `1e-12` | 0 |
+| Would each judge reproduce the other grades? | `cross_judge.compare_crossed` | Saved `SWITCH` and exact scores and gate flags for both answers | Up to `2D` |
+| Is the gain large enough under both judges? | `judge_margin.compare_margin` | Saved `SWITCH` plus the minimum in the saved and both within-judge means | Up to `2D` |
+| Are all acceptable strings known in advance? | `judge_anchor.compare_anchored` | Worst-case exact accuracy gain plus the full margin test | Up to `2D` |
+| Can a verifier check the observed answers? | `judge_verdicts.compare_verified` | Worst-case binary gain plus the full margin test | Up to `2D` |
+| May a named score decline for better correctness? | `judge_objective.compare_objective` | Saved `KEEP` or `SWITCH`, guaranteed binary gain, protected totals and gates | Up to `2D` |
+| Which uncertain row should be checked next? | `judge_recheck.recheck_step` | Plan one independent check at a time, without issuing an action | 0, plus external checks |
+| Do two fallible tables jointly establish the gain? | `judge_intersection.compare_intersection` | Worst feasible common truth, then the objective safeguards | Up to `2D` |
+
+#### Preserve comparable inputs
+
+1. **Before either run**, freeze the ordered dataset, rubric, variant bank, test protocol and scoring functions. Choose the margin, rule, judge budget, evidence sources and any advisory scores up front. Keep the policy commitments separately. Reusing a test set to choose the most favorable policy compromises the comparison.
+2. For a `PromptTarget` with an `LLMJudge`, call `capture_context(target, protocol, split="test")` from `omegaprompt.targets.paired_context` for **each** arm. Use adapters with static local `capabilities()`. Supply non-secret `target_revision` and `judge_revision` when known. The helper fingerprints declared configuration, including variants and judge settings. An unchanged endpoint can still serve different weights.
+3. Evaluate with `use_cache=False` and immediately call `bind_evaluation` on the original `model_dump_json()` string, its role and that arm's inputs. Retain each pin independently. Reformatting JSON changes the pin. A cache hit supplies no fresh observation. Never copy the first context to disguise drift or recompute a missing pin from a later record.
+4. `compare_saved` checks both pins, ordered IDs, trial count, score replay, guard evidence, identities and resolved settings. Only the system prompt index may differ among resolved axes. Conflicting request aliases, degraded capabilities, boundary warnings or missing inputs call for `DEFER`. Digests detect changes against a trusted record. They cannot authenticate a source or prove when a commitment was made.
+
+This runnable example uses one local adapter and a rule judge. With a custom judge, supply exactly five nonblank string fields as shown. Both variants produce the same text. `RuleJudge` leaves soft scores at their scale minima, so a zero score here still passes the nonempty gate.
+
+```python
+from hashlib import sha256
+from omegaprompt import Dataset, JudgeRubric, PromptTarget, PromptVariants, ProviderResponse, RuleJudge
+from omegaprompt.core.paired import bind_evaluation, compare_saved
+from omegaprompt.core.replay import replay_scores
+from omegaprompt.judges.rule_judge import default_non_empty
+
+class Local:
+    name, model = "synthetic", "constant-v1"
+
+    def call(self, request):
+        return ProviderResponse(text="42")
+
+data = Dataset.from_items([dict(id="n", input="6 * 7")])
+rubric = JudgeRubric(
+    dimensions=[dict(name="style", weight=1, description="Clarity")],
+    hard_gates=[dict(name="non_empty", description="Has text", evaluator="rule")],
+)
+variants = PromptVariants(system_prompts=["a", "b"])
+target = PromptTarget(dataset=data, rubric=rubric, variants=variants,
+                      target_provider=Local(), judge=RuleJudge(checks=[default_non_empty()]))
+pair = {}
+for index, role in enumerate(("left", "right")):
+    context = dict(split="test", target=target.target_provider.model, judge=target.judge.name,
+                   protocol="constant-v1/non-empty", variants=sha256(variants.model_dump_json().encode()).hexdigest())
+    spec = dict(dataset=data, rubric=rubric, context=context)
+    params = dict(target.neutral_params(), system_prompt_variant=index)
+    raw = target.evaluate(params, use_cache=False).model_dump_json()
+    pair[role] = raw
+    pair[role + "_pin"] = bind_evaluation(raw, role=role, **spec)
+    assert replay_scores(raw, dataset=data, rubric=rubric)[0].gates_passed
+
+decision = compare_saved(**pair, **spec)
+assert (decision["action"], decision["ties"]) == ("KEEP", 1)
+```
+
+A valid candidate with a failed hard gate returns `BLOCK`. Otherwise paired comparison uses weighted, normalized grade differences with failed items worth zero. It reports `gain`, `wins`, `ties`, `loss_ids` and `blocked_ids`. The decision uses exact grade units before rounding the gain for display. Equality at the tolerance means `KEEP`. `DEFER` means the comparison cannot support the decision. Never interpret absent metrics as zeros or forward saved IDs without checking disclosure policy.
+
+### 6.5 Cross-judging and margins
+
+Rescoring requires two distinct, separately verified original judge objects. Cross-judging here means scoring the *other arm's saved answers*, with a matching recorded protocol. Changing the declared judge configuration between runs breaks comparability. A shared rubric mistake can survive exact agreement.
+
+- `compare_crossed` first checks that identical outputs already have identical grades. On each change the right judge scores the old answer and the left judge scores the new one. Each must reproduce the recorded dimension scores and flags. Free-text notes and usage may differ.
+- `compare_margin` tolerates different grades. The saved mean and each judge's own mean gain must all reach `min_gain_bp / 10000`, inclusive. Use an integer from 1 to 10,000. For example, a threshold of 50 basis points requires a gain of 0.005 on a normalized scale. Both saved sides and new grades must pass every gate. Identical outputs add zero within each judge and remain in `N`.
+- The right judge scores the old answers first. A failed pass skips the reverse pass. The default `early_stop=False` finishes a valid pass. With `early_stop=True` the margin check can defer as soon as even the most favorable remaining grades cannot reach the goal. It never approves early.
+
+Reserve `max_scores >= 2 * D` before scoring, even with early stopping or partial labels. A completed switch with rescoring costs exactly `2D`. A late veto can cost the same. `extra_scores` counts attempted `score` calls including failures. It excludes initial evaluations, independent verification, provider retries, tokens and fees. The target never regenerates answers during comparison. Obtain permission before sending items, references or outputs to a remote scorer. Stop on unavailable judges, invalid grades, degradation or insufficient budget.
+
+### 6.6 Anchors, verdicts and objectives
+
+**Anchors** suit closed answer sets. Before generation, use `bind_anchors(dataset=data, anchors=[{"id": "n", "accepted": ["42"], "exhaustive": True}])` for a task whose sole valid spelling is `42`. Use unique IDs and distinct nonblank strings. There is no trimming or automatic use of `reference`. Omit rows without exhaustive keys. With `S` net verified wins and `U` unlabelled changes, possible gains span `(S-U)/N` to `(S+U)/N`.
+
+**Verdicts** cover the two observed outputs without enumerating every possible answer. Commit to a binary rule and a nonnegative integer `max_bad_rows` before evaluation. Keep its SHA-256 `rule_pin` independently. Have a separate verifier apply the rule blind to side or use a deterministic check. Restore roles and bind rows such as `{"id": "n", "left_ok": None, "right_ok": True}` with `bind_verdicts`, both evaluation pins, rule pin and error limit. Preserve that ordered list and its `verdict_pin`. Missing bits are free to vary. One wrong row can reverse both bits, turning a win into a loss. No assumption of independent errors is needed within the bound.
+
+`verdict_bounds` returns the minimum and maximum **net count** over changes. Include `(None, None)` for every omitted change when using this helper directly. Equal answers give zero gain and cannot have contradictory known labels. Compare against `ceil(N * min_gain_bp / 10000)`. An upper bound below target gives `truth_insufficient`. A target above the lower bound but still attainable gives `truth_unknown`. Both defer without rescoring. Anchors and verified verdicts screen only a saved `SWITCH` and then require the margin check with early stopping. A saved `KEEP` stays `KEEP`.
+
+**Objectives** answer a different question. Use `bind_objective` before evaluation to commit to the rule, error limit, minimum gain, dataset, rubric, context and a nonempty list of distinct `advisory_dimensions`. Require positive dimension weights and at least one hard gate. For example, allow brevity to drop when exact correctness improves, while protecting accuracy. A saved `KEEP` can then become `SWITCH`. Every protected dimension's total must hold or improve separately in the saved grades and under each judge. A large gain on another dimension cannot pay for a loss. All dimensions must still be valid. All gates remain mandatory even if every dimension is advisory. The objective does not promise the weighted margin. A saved `BLOCK` or `DEFER` stops every path.
+
+### 6.7 Rechecking or combining evidence
+
+**Recheck** applies after an objective `truth_unknown` with complete initial pairs, at most one wrong changed row and an independent, error-free verifier. Precommit both objective policies, `max_bad_rows=1` for the original and `0` for certified evidence. Keep the rule and gain fixed. Map only changed outputs to zero-based indices in dataset order. Start with `checks=[]`. Append exactly `(next_index, old_ok, new_ok)` for each `ASK`, with the verifier blinded to roles and previous labels. Skipped, duplicate or surplus checks raise `ValueError`.
+
+| State | Next step |
+|---|---|
+| `PRIMARY` | Keep the original table and its one-error policy. |
+| `ASK` | Verify only the requested pair. Stop if a trustworthy check is unavailable. |
+| `SUBSET` | Submit only checked rows. Treat all other changes as unknown. |
+| `CORRECTED` | Replace the first differing pair in the complete table. This uses the one-error bound and perfect recheck. |
+| `BELOW` | Stop. The target is out of reach under the assumptions. |
+
+For `SUBSET`, every unchecked change counts as a possible loss. With four changes and a one-win target, two confirmed wins and two unchecked ties give a checked-only floor of zero. The planner asks for another check. Counting at most one loss would rely on the primary table's error bound. Do not submit unchecked ties as certified rows.
+
+A disagreement takes precedence, even between two ties. `CORRECTED` does not say whether the checked rows alone suffice. To test that narrower claim, put unknown pairs everywhere else and require `verdict_bounds(rows, max_bad_rows=0)[0] * 10000 >= N * min_gain_bp`. Never certify unchecked rows if the original bound is in doubt. For certified evidence, bind a fresh verdict pin and call `compare_objective` with the precommitted zero-error policy and full scoring budget. No recheck state is approval. The order minimizes worst-case checks for these stopping rules only. There can be `D` checks, with linear work per planner call.
+
+**Intersection** uses two preselected sources under the same rule. Commit with `bind_intersection` before either run. Supply a plain built-in `dict` context. A subclass such as `OrderedDict` can work for an objective alone but is rejected here. Bind each complete, dataset-ordered table separately with `max_bad_rows=1`. Every item needs two actual booleans. For identical answers the two bits within each table must agree. Only changed rows enter `intersection_bounds`.
+
+`compare_intersection` returns a saved `BLOCK` or `DEFER` with zero extra calls before checking the intersection policy or comparing cost estimates. After a saved `KEEP` or `SWITCH`, only `compare_intersection` checks that `estimated_cost_units` at the top level and in metadata are equal, finite, nonnegative numbers within each record. Booleans are invalid. A mismatch defers before scoring even with matching pins. Other comparisons, including `compare_objective`, can still return `SWITCH`. Verify cost estimates separately before using them for budgeting.
+
+The tables may share a wrong row. With one dispute only that row can be wrong. Two disputes force one error per table. More than two changed-row disputes leave no feasible truth (`compare_intersection` defers with `inconsistent`). Direct calls to `intersection_bounds` raise `ValueError` for malformed pairs or an empty intersection. The helper can stop at the third dispute, so the error message cannot tell you whether later rows are valid. A qualifying worst case runs the objective protections once. The minimizing table is a calculation, never new observed evidence.
+
+```python
+from omegaprompt.core.judge_intersection import intersection_bounds
+from omegaprompt.core.judge_recheck import recheck_step
+from omegaprompt.core.judge_verdicts import verdict_bounds
+
+win = (False, True)
+a = [win, win, (False, False)]
+b = [win, win, (True, True)]
+assert verdict_bounds(a, max_bad_rows=1) == (0, 3)
+assert intersection_bounds(a, a) == (0, 3)
+assert intersection_bounds(a, b) == (1, 3)
+assert verdict_bounds([win, win, (None, None)], max_bad_rows=0) == (1, 3)
+
+args = dict(observations=a, total_items=4, min_gain_bp=2500)
+assert recheck_step(**args, checks=[]) == dict(state="ASK", next_index=0, checked=0)
+assert recheck_step(**args, checks=[(0, *win), (1, *win)])["state"] == "SUBSET"
+```
+
+Here three answers changed out of four. The target is one net win. Matching tables allow a shared reversal, while a disagreement on the tie leaves the first two wins intact. The planner example separately assumes two perfect checks. If both sources share a faulty key or the same systematic blind spot, the error limits may fail together. Abstain when the limits, rule, provenance, side blinding or judge stability cannot be defended. No bound here estimates significance or performance on future traffic.
+
+### 6.8 Migration from 2.2.8
+
+Keep existing artifacts and calibration settings. For new comparisons, capture fresh runs if original pins or policy commitments are missing. Do not retrofit a policy to a historical winner. Custom `RuleCheck` callbacks and `JudgeResult.gate_results` must supply actual booleans. Supply all declared gate names and no extras. An explicit failed rule can short-circuit an ensemble with all rule results and minimum scores. Missing results can never manufacture success. Batch scoring clears stale per-item results on failure.
+
+Run [the complete offline example](https://github.com/hibou04-ops/omegaprompt/blob/main/examples/evidence_comparison.py) with `python examples/evidence_comparison.py` from the source tree after installing the package. It uses fixed arithmetic and local adapters to exercise the APIs above. See the [2.3.0 release notes](https://github.com/hibou04-ops/omegaprompt/blob/main/docs/release/releases/v2.3.0.md) for expected outcomes and verification.
 
 ---
 
@@ -775,7 +915,7 @@ Gemini is target-eligible for freeform and JSON-object runs, especially with `re
 
 ### 7.5 Local endpoints
 
-Local OpenAI-compatible backends are first-class target providers but are not considered ship-grade judges by default. Strict mode blocks their use in the judge position; fast mode records the relaxation. This is a policy position, not a library limitation — a local model that demonstrates ship-grade judge quality on your domain can have its capability override set explicitly.
+Local OpenAI-compatible endpoints are experimental targets. Their built-in adapters support exploration-grade judging only in `expedition`. A successful local call does not establish parity with a cloud judge.
 
 ### 7.6 Extending
 
@@ -899,7 +1039,7 @@ omegaprompt calibrate train.jsonl \
   --test test.jsonl \
   --profile guarded \
   --target-provider openai   --target-model gpt-4o \
-  --judge-provider anthropic --judge-model claude-opus-4-7 \
+  --judge-provider anthropic \
   --method p1 --unlock-k 3 \
   --output artifact.json
 ```
@@ -956,7 +1096,7 @@ artifact = calibrate(
     rubric="rubric.json",
     variants="variants.json",
     target="anthropic",                  # or {"name": "openai", "model": "gpt-4o"}
-    judge="openai",                      # cross-vendor breaks self-agreement
+    judge="openai",                      # a different provider can still share biases
     output="artifact.json",              # opt-in disk write
 )
 print(artifact.status, artifact.calibrated_fitness)
@@ -1012,11 +1152,11 @@ omegaprompt calibrate examples/sample_dataset.jsonl \
   --profile guarded \
   --output artifact.json
 
-# Cross-vendor (OpenAI target, Anthropic judge) to break self-agreement.
+# Cross-vendor (OpenAI target, Anthropic judge).
 omegaprompt calibrate train.jsonl \
   --rubric rubric.json --variants variants.json --test test.jsonl \
   --target-provider openai   --target-model gpt-4o \
-  --judge-provider anthropic --judge-model claude-opus-4-7 \
+  --judge-provider anthropic \
   --output artifact.json
 
 # Local target (Ollama) + cloud judge.
@@ -1030,7 +1170,7 @@ omegaprompt calibrate train.jsonl \
   --output artifact.json
 
 # Gemini target + OpenAI judge.
-export GEMINI_API_KEY=...
+# Configure Gemini access before running.
 omegaprompt calibrate examples/sample_dataset.jsonl \
   --rubric examples/rubric_example.json \
   --variants examples/variants_example.json \
@@ -1111,37 +1251,11 @@ the recommended cost-minimising tool sequence.
 
 ### 11.1 The failure mode the tool catches (illustrative)
 
-A practitioner iterates prompts against a 10-item training set and compares two candidates.
-
-```
-Candidate A:  train_fitness = 0.923   (4.6 / 5 average)
-Candidate B:  train_fitness = 0.876   (4.4 / 5 average)
-```
-
-Candidate A wins on training. The practitioner ships A.
-
-Held-out validation on a test slice the searcher never saw:
-
-```
-Candidate A:  train = 0.923   test = 0.612   gap = 33.7%
-Candidate B:  train = 0.876   test = 0.841   gap =  4.0%
-
-run_p1 status: FAIL_KC4_GATE
-Reason: pearson(train_per_item, test_per_item) < --min-kc4
-Ship recommendation: HOLD.
-Rationale: candidate A's per-item train ranking does not predict its per-item test ranking;
-           the calibration signal did not generalise.
-```
-
-Candidate A overfit the training slice. `omegaprompt` blocks the ship decision mechanically, before the practitioner sees the production behaviour. Candidate B — lower training score, dramatically better generalisation — is the correct decision.
-
-The artifact records both candidates in the grid history, the failed held-out transfer gate, and `ship_recommendation: "hold"`. CI gating on `stayed_within_guarded_boundaries == true` and `ship_recommendation == "ship"` blocks the merge without the practitioner needing to parse prose.
-
-> Numbers in this subsection are illustrative of the failure mode. A reproducible, machine-generated example is in §11.2.
+Suppose a candidate gains on training cases but loses enough on a disjoint test set to exceed `max_gap`. The run can report `FAIL_KC4_GATE` for that gap alone. No shared IDs means no paired Pearson correlation. Inspect failures for a shift in inputs, changes in scoring or selection on too few cases. Choosing another candidate after inspecting these errors uses up the holdout for selection. Reserve fresh cases for confirmation.
 
 ### 11.2 Reproducible reference run
 
-The repository ships a deterministic reference run (`examples/reference/reproduce_reference_artifact.py`) that drives the **real** `omega_lock.run_p1` against an in-memory target + judge whose fitness is a closed-form function of the meta-axis parameters. No LLM API calls, no network, no randomness. The same run produces byte-identical output on every machine.
+`examples/reference/reproduce_reference_artifact.py` runs `omega_lock.run_p1` with a deterministic in-memory target and judge. It needs no live model or network connection.
 
 To reproduce and check the offline golden harness:
 
@@ -1200,7 +1314,7 @@ perf.noise_floor            = 0.180
 
 The resulting `AdaptationPlan` carries six overrides plus a one-axis sensitivity skip:
 
-| parameter | default | applied | reason |
+| parameter | default | proposed | reason |
 |---|---|---|---|
 | `min_kc4` | 0.5 | 0.6 | empirical noise floor 0.180 requires stronger Pearson |
 | `max_gap` | 0.25 | 0.4 | small-sample test slice widens acceptable gap |
@@ -1211,7 +1325,7 @@ The resulting `AdaptationPlan` carries six overrides plus a one-axis sensitivity
 | `skip_axes` | `[]` | `["system_prompt_variant"]` | variants homogeneous finding |
 | `preserves_discipline` | `True` | `True` | invariant never toggled off |
 
-Every override is *monotonic toward stricter* validation: `min_kc4` only rises, `max_gap` rises only to accommodate the variance the small sample actually has, `unlock_k` only falls, `rescore_count` only rises. A plan that attempted a weaker threshold than the caller's default would be clipped at `apply_adaptation_plan` time (Appendix C invariant 10). The resulting run is still a valid calibration — just one tuned to the infrastructure's actual noise floor rather than the default assumption of a frontier-tier judge on a large dataset.
+The table describes a proposed plan. `apply_adaptation_plan` can raise `min_kc4` or reduce `max_gap` and `unlock_k`. A proposed gap of 0.4 therefore leaves a caller limit of 0.25 at 0.25. Rescoring, schema and ensemble suggestions are advisory.
 
 ---
 
@@ -1241,15 +1355,13 @@ Run the default no-network suite with `uv run pytest -q -m "not live"` (or `pyth
 
 ## 13. Comparative positioning
 
-| Approach | What it does well | What `omegaprompt` adds |
-|---|---|---|
-| **promptfoo** | Runs prompts against test cases with assertion-based grading. | Pre-declared held-out gate, sensitivity-ranked axis unlock, `hard_gate × soft_score` fitness, machine-readable diffable artifact. Composable — promptfoo-style assertions plug in as `RuleJudge` checks. |
-| **DSPy** | Prompt synthesis via program abstraction + bootstrapped few-shot. | Orthogonal concern. DSPy *produces* candidate prompts; `omegaprompt` *decides which one ships* after held-out validation. DSPy outputs plug in as `system_prompts` entries in `PromptVariants`. |
-| **Optuna / Ray Tune on prompts** | Generic hyperparameter optimisation. | Held-out ship gate and pre-declared kill criteria out of the box; schema-enforced LLM-as-judge via each vendor's native parse path; provider-neutral meta-axes; explicit `CalibrationArtifact` schema CI can diff. |
-| **Provider-native evaluation dashboards** | Rubric-based grading inside one vendor's console. | Cross-vendor judging (break self-agreement bias); local artifact that does not require vendor login; deterministic `diff` for regression detection; fast mode for controlled boundary crossing. |
-| **Hand-rolled eval scripts** | Fast to author for a single workload. | Structured data contract (`Dataset` / `JudgeRubric` / `PromptVariants` / `CalibrationArtifact`); capability-tier policy; pre-declared gates that cannot be lowered after the fact; CI integration without bespoke glue. |
+| Existing workflow | How to use it with omegaprompt |
+|---|---|
+| Assertion-based evaluation such as promptfoo | Port checks explicitly to `RuleJudge` and supply a dataset. |
+| A prompt generator such as DSPy | Export candidate strings to `PromptVariants` before selection. |
+| Search scripts or dashboards | Define a common rubric and data split. Compare artifacts with `diff` or collect the original `PromptTarget` records for section 6. |
 
-The unique selling point is *discipline over search*. The search engine is [`omega-lock`](https://github.com/hibou04-ops/omega-lock), which provides general ML parameter calibration with predeclared held-out checks. `omegaprompt` contributes the prompt-specific adapter, three provider-neutral judges, the hard-gates-first fitness shape, and the capability / profile / artifact architecture.
+The calibration engine is [omega-lock](https://github.com/hibou04-ops/omega-lock). Other tools require caller-written conversion. Scores from different rubrics or protocols are not interchangeable.
 
 ---
 
@@ -1269,11 +1381,11 @@ The fitness numbers reflect *your rubric applied to your dataset on the models y
 
 ### Judge drift is a real concern
 
-The LLM judge's scoring distribution can drift across model releases. A planned multi-judge validation pattern (`judge_v1` vs `judge_v2` on the top-K) treats disagreement as a trust signal rather than a silent failure.
+Judge behavior can drift between deployments. Record revisions at evaluation time. The comparisons in section 6 can reveal disagreement on saved answers, but two judges can reproduce the same mistake.
 
 ### Cost is non-trivial
 
-A typical run (10-item dataset, 125-candidate grid, held-out validation) on frontier-tier cloud providers costs in the tens of dollars. Mitigations: cheaper judge during iteration, prompt-cache-aware scheduling within a 5-minute window, local target via Ollama when quality permits.
+Estimate the candidate count and items per evaluation, then include target generation, judge calls, retries and any later cross-scoring. Prices and token counts depend on the provider and task.
 
 ### Not all providers are ship-grade judges
 
@@ -1282,6 +1394,9 @@ Strict mode blocks local providers in the judge position by policy. Gemini is im
 ---
 
 ## 15. Roadmap
+
+**In 2.3.0**
+- Opt-in comparisons for saved pairs, including reciprocal grading and bounded binary evidence. See [section 6.4](#64-comparing-saved-evaluations).
 
 **Shipped (v1.0)**
 - Provider-neutral meta-axes (`reasoning_profile`, `output_budget_bucket`, `response_schema_mode`, `tool_policy_variant`).
@@ -1301,7 +1416,6 @@ Strict mode blocks local providers in the judge position by policy. Gemini is im
 **Planned: ecosystem**
 - Benchmark harness: multi (task × rubric × seed) scorecards.
 - GitHub Action for CI regression gating via `omegaprompt diff`.
-- HTML report rendering (`omegaprompt report --format html`).
 - Native HuggingFace Inference adapter.
 
 **Explicitly out of scope**
@@ -1729,7 +1843,7 @@ Every override carries its `parameter`, `default`, `applied`, and `reason`. The 
 Short form:
 
 ```
-omegaprompt v2.0.2 — provider-neutral prompt calibration engine.
+omegaprompt v2.3.0 — provider-neutral prompt calibration engine.
 https://github.com/hibou04-ops/omegaprompt, 2026.
 ```
 
@@ -1741,7 +1855,7 @@ BibTeX:
   title   = {{omegaprompt}: Provider-neutral prompt calibration engine
              with sensitivity-ranked meta-axes, walk-forward ship gates,
              and structural capability reporting},
-  version = {2.0.2},
+  version = {2.3.0},
   year    = {2026},
   url     = {https://github.com/hibou04-ops/omegaprompt}
 }

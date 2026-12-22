@@ -1,6 +1,6 @@
 # omegaprompt
 
-**명시적 gate를 갖춘 provider 중립 프롬프트 보정.** train 데이터에서 설정을 선택하고 별도로 제공한 test 데이터에서 gap·hard gate·실행 정책을 검사합니다. paired 재측정은 반복 일관성이며, 독립 holdout은 선택에 사용하지 않은 사례가 필요합니다.
+**여러 제공자에서 같은 기준으로 프롬프트를 보정합니다.** 학습 데이터로 설정을 고르고 별도의 평가 데이터에서 점수 격차, 필수 게이트, 실행 정책을 확인합니다. 같은 문항의 반복 측정은 일관성을 보여 줍니다. 독립적인 평가에는 선택에 쓰지 않은 문항이 필요합니다.
 
 [![CI](https://github.com/hibou04-ops/omegaprompt/actions/workflows/ci.yml/badge.svg)](https://github.com/hibou04-ops/omegaprompt/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/pypi/l/omegaprompt?color=blue&label=license&cacheSeconds=3600)](LICENSE)
@@ -64,7 +64,22 @@ pip install "omegaprompt[mcp]"       # + MCP server (Claude Code / Cursor)
 
 ---
 
-## v2.2.8 — 측정 노이즈 사전검사
+## v2.3.0 — 저장된 두 응답을 비교하는 법
+
+후보의 평균 점수가 높아져도 실제 정답 수가 늘었는지는 불확실할 수 있습니다. 2.3.0에서는 두 평가 기록을 보관해 오프라인으로 점수를 대조하고, 후보를 채택하기 전에 어떤 증거를 더 요구할지 정할 수 있습니다. Python에서 선택해 호출하는 기능이며 기존 보정 절차와 산출물 게이트는 그대로입니다.
+
+[비교 방법 선택표](#64-저장된-평가-비교) · [오프라인 예제](https://github.com/hibou04-ops/omegaprompt/blob/main/examples/evidence_comparison.py) · [릴리스 노트와 이행 안내](https://github.com/hibou04-ops/omegaprompt/blob/main/docs/release/releases/v2.3.0.md)
+
+패키지 설치 후 2.3.0 소스 루트에서 실행하세요. 합성 데이터만 사용하며 키나 네트워크 연결이 필요 없습니다.
+
+```bash
+python examples/evidence_comparison.py
+```
+
+세 행에서 이겼다면 한 승리가 패배로 뒤집혀도 한 승리가 남습니다. 두 행에서 이겼다면 동점이 될 수 있습니다. 예제는 두 번째 경우 추가 채점 전에 `DEFER`가 나오는 이유, 정확한 재검사 절차, 응답이 같아 `KEEP`이 되는 경우를 보여 줍니다.
+
+<a id="v228--측정-노이즈-사전검사"></a>
+### 측정 노이즈 사전검사
 
 오프라인 `omegaprompt.runtime.verify_calibration_preflight()`의
 `noise_floor_mde` 기본값은 `None`입니다. 생략하거나 `None`을 전달하면
@@ -81,8 +96,8 @@ pip install "omegaprompt[mcp]"       # + MCP server (Claude Code / Cursor)
 calibration이나 독립 holdout 실험을 수행하지 않으며 로컬 통과는 일반화 성립이나
 배포 승인이 아닙니다.
 
-이 소스의 릴리즈 대상 버전은 `2.2.8`입니다. 게시는 별도 릴리즈 단계이므로
-[PyPI 2.2.8](https://pypi.org/project/omegaprompt/2.2.8/)과
+이 소스의 목표 버전은 `2.3.0`입니다. 패키지 게시 여부는 별도로 확인하세요.
+[PyPI](https://pypi.org/project/omegaprompt/)와
 [publish workflow 결과](https://github.com/hibou04-ops/omegaprompt/actions/workflows/publish.yml)에서
 공개 여부와 빌드 출처를 확인하세요. 버전 표기만으로 게시 완료를 입증하지 않습니다.
 아래 명령은 체크아웃한 소스를 설치하며 기본 GitHub Action도 해당 Action에 동봉된 소스를 설치합니다.
@@ -100,15 +115,15 @@ assert result["holdout_verified"] is False
 assert result["deployment_authorized"] is False
 ```
 
-MCP 1.x/2.x import 경로 호환 shim(`FastMCP` / `MCPServer`)을 포함합니다. 로컬 검증은 SDK 1.30.0으로 수행했으며 2.x runtime은 미검증이고, 선언된 지원 의존성은 `mcp>=1.0.0,<2.0.0`을 유지합니다.
+선택 사항인 MCP 서버는 `mcp>=1.0.0,<2.0.0`을 사용합니다. 가져오기 경로 호환 코드만으로 SDK 2.x 지원을 보장하지 않습니다.
 
 ## 시작 · 단독 사용 · 도킹
 
-**Open-source AI/ML verification** — Quiet precision. AI research guided by evidence.
+**저장소에 있는 예제로 시작한 뒤 자신의 평가 문항을 준비하세요.**
 
 omega-lock 엔진으로 프롬프트 설정을 보정하고 CalibrationArtifact의 선언된 배포 기준을 검사합니다.
 
-Python 3.11 이상에서 실행합니다. 설치에는 인터넷이 필요합니다.
+Python 3.11 또는 3.12를 사용하세요. 저장소와 의존성을 내려받을 때는 네트워크가 필요합니다.
 
 ```bash
 git clone https://github.com/hibou04-ops/omegaprompt.git
@@ -119,32 +134,23 @@ omegaprompt check-artifact examples/reference/reference_artifact.json
 omegaprompt report examples/reference/reference_artifact.json --format json
 ```
 
-clone과 설치에는 인터넷이 필요하며 이후 검사는 오프라인입니다. 저장된 합성 artifact의 누락된 per-item 점수는 transfer 통과를 뜻하지 않습니다. 실제 보정은 provider 설정과 비용 확인이 필요합니다. omega-lock>=0.3.12,<0.4.0은 필수이며 두 mini 도구는 선택입니다.
+설치 후에는 키 없이 오프라인으로 무결성 검사와 보고서 출력을 할 수 있습니다. 저장된 산출물은 합성 예제입니다. 실제 평가에는 제공자 설정이 필요하며 요금이 발생할 수 있습니다.
 
-omega-lock>=0.3.12,<0.4.0은 필수로 자동 설치합니다. 두 mini 패키지는 선택적으로 별도 설치하는 preflight producer입니다. PreflightReport는 derive_adaptation_plan에 연결하며 antemortem은 병렬적인 구현 전 검토 도구입니다. promptfoo와 DSPy는 호출자가 Dataset/PromptVariants 또는 규칙으로 변환해야 하며 기본 원클릭 adapter는 없습니다.
+`omega-lock>=0.3.12,<0.4.0`은 자동으로 설치됩니다. 선택 사항인 두 mini 패키지는 `derive_adaptation_plan`에 쓸 사전검사 자료를 만듭니다. 다른 도구의 문항·후보·규칙은 먼저 omegaprompt 형식으로 변환하세요.
 
 [실제 연결 방식과 입력·출력](https://github.com/hibou04-ops/omega-lock/blob/main/DOCKING.md) · [전체 안내](README.md).
 
 MCP는 해당 배포명의 `[mcp]` extras와 기존 서버 명령을 사용합니다. 기존 FastMCP 계약은 SDK `>=1.0.0,<2.0.0` 범위로 유지합니다.
 
 
-## 당신의 prompt는 eval set에 overfit되어 있다 — 그리고 당신은 그 사실을 모른다
+<a id="당신의-prompt는-eval-set에-overfit되어-있다--그리고-당신은-그-사실을-모른다"></a>
+## 학습 점수만으로 판단하기 어려운 이유
 
-당신은 30개짜리 eval set을 두고 몇 가지 prompt 변형을 튜닝합니다. 변형 #5가 이깁니다 — 4.8/5. 당신은 그것을 ship합니다.
+학습 예제에서 앞선 후보가 새로운 입력에서는 뒤처질 수 있습니다. 예제가 적었거나, 입력 구성이 달라졌거나, 채점 기준이 흔들렸을 수 있습니다. 원인을 단정하기 전에 어떤 문항에서 점수가 떨어졌는지 확인하세요.
 
-일주일 뒤, production 품질이 이전보다 *더 나빠집니다*. 왜일까요?
-
-4.8은 **당신이 튜닝한 바로 그 예시들** 위에서 나온 점수였기 때문입니다. 당신은 prompt를 측정한 것이 아니라 정답지를 외운 것입니다. 그것이 overfitting이고, 당신의 eval 도구가 PASS를 보고한 것은 그게 그 도구가 하라고 시킨 전부였기 때문입니다. ML은 1990년대에 train/test split으로 이 문제를 풀었습니다. 그런데 대부분의 prompt 워크플로는 여전히 그 split 없이 ship합니다.
-
-`omegaprompt`는 ship하기 **전에** 이를 잡아내는 60초짜리 검사입니다:
-
-1. 당신의 prompt를 **train** 슬라이스 위에서 튜닝합니다(system prompt, few-shot, reasoning effort, output budget, response-schema mode, tool policy 전반에 걸쳐).
-2. 이긴 prompt를 **튜닝에 한 번도 쓰지 않은 held-out 슬라이스 위에서 다시 테스트합니다**.
-3. **held-out 성능이 train 성능을 따라갈 때에만 ship합니다** — 점수를 매기기 *전에* 당신이 선언하는 두 개의 임계값이라서, 아무도 prompt를 통과시키려고 슬그머니 기준을 낮출 수 없습니다.
-
-그런 다음 CI의 한 줄이, "작은 prompt 수정"이 품질을 조용히 떨어뜨리면 빌드를 실패시킵니다.
-
-> **당신의 eval은 PASS라고 한다. omegaprompt는 그것이 일반화하지 못할 거라고 한다.** 이 문장이 곧 이 제품의 전부입니다.
+1. 학습 데이터로 설정을 고릅니다.
+2. 별도로 준비한 파일에서 평가합니다. 같은 문항의 반복 측정인지, 선택에 쓰지 않은 문항의 평가인지 미리 정합니다.
+3. CI에서 사전에 정한 기준을 검사합니다. 동일한 테스트 문항에서 기존 설정과 후보를 직접 비교하려면 [6.4절](#64-저장된-평가-비교)에 따라 두 평가 기록을 보관하세요.
 
 ---
 
@@ -157,7 +163,7 @@ omegaprompt는 프롬프트 보정과 artifact 게이트를 모두 제공합니�
 
 https://github.com/user-attachments/assets/d4308cc3-b8c1-4bb7-b67d-f763e6c26f11
 
-gate가 도는 모습을 가장 빨리 보는 방법은 deterministic offline replay입니다. 내장된 in-memory model + judge 대역을 쓰므로 **provider key가 필요 없고 network 호출도 하지 않습니다** — 매 실행이 byte-identical합니다:
+저장소를 내려받고 설치한 뒤 `demo_replay.py`를 실행하면 기준 산출물을 확인하고 저장된 합성 예제의 출력을 보여 줍니다. 재생에는 키나 네트워크가 필요 없습니다.
 
 ```bash
 git clone https://github.com/hibou04-ops/omegaprompt.git
@@ -167,7 +173,7 @@ cd omegaprompt && pip install -e .
 PYTHONIOENCODING=utf-8 python examples/demo_replay.py
 ```
 
-실제 gate 출력을 보게 됩니다:
+기준 실행의 주요 필드는 다음과 같습니다.
 
 ```
 status: OK
@@ -177,17 +183,17 @@ neutral_fitness:    0.4250     # baseline prompt, no tuning
 calibrated_fitness: 0.9250     # winner on the TRAIN slice
 uplift_percent:     117.65%    # how much tuning helped on TRAIN
 test_fitness:       0.9250     # SAME winner on the HELD-OUT slice
-generalization_gap: 0.00%      # train vs held-out — small gap = it transferred
+generalization_gap: 0.00%      # relative gap on these synthetic cases
 kc4_status:         MISSING_PER_ITEM_SCORES
 ```
 
-**이 데모의 정직한 해석:** 번들된 데모 dataset은 train/held-out item이 *서로 겹치지 않습니다*(공유 item id 없음). 그래서 per-item transfer gate가 발동할 수 없습니다 — `MISSING_PER_ITEM_SCORES`를 보고하며 gate는 격차 검사만으로 축소됩니다(여기서는 0.00%). per-item transfer gate가 *실제로* 발동하는 것은 진짜 **paired** dataset(train과 held-out이 item id를 공유)에서입니다. 그러니 이 데모의 깔끔한 숫자를 "transfer gate가 통과했다"로 읽지 마세요 — "격차 검사는 통과했고 transfer gate는 채점할 것이 없었다"로 읽으세요. *어떻게 동작하는가*를 참고하세요.
+기준 예제의 격차 검사는 통과했습니다. `MISSING_PER_ITEM_SCORES`는 문항별 상관이 미측정이라는 뜻입니다. 이 결과만으로 독립적인 일반화 성능을 판단할 수 없습니다.
 
 같은 artifact를 한 줄짜리 CI 판정으로 바꿔보세요:
 
 ```bash
 omegaprompt gate examples/reference/reference_artifact.json
-# exit 0 = clear to ship · 1 = ship-blocked (overfit / unmeasured) · 2 = environment/load error
+# exit 0 = gate passed, 1 = blocked, 2 = environment/load error
 
 omegaprompt gate examples/reference/reference_artifact.json --format json   # machine summary for CI
 ```
@@ -202,21 +208,21 @@ omegaprompt check-artifact examples/reference/reference_artifact.json --strict
 
 ## 진짜로 돌려보기 — 당신의 dataset, 당신의 provider
 
-```bash
-export ANTHROPIC_API_KEY=...      # or OPENAI_API_KEY / GEMINI_API_KEY — or run keyless against Ollama
+학습용과 평가용 파일을 따로 준비하세요. 아래 예제는 유료 호출을 할 수 있으므로 두 제공자의 인증 정보를 미리 안전하게 설정하세요.
 
+```bash
 omegaprompt calibrate train.jsonl \
-  --test test.jsonl \                    # held-out slice the winner is re-tested on
-  --rubric rubric.json \                 # your judging rubric
-  --variants variants.json \             # candidate system prompts + few-shot
+  --test test.jsonl \
+  --validation-mode disjoint \
+  --rubric rubric.json \
+  --variants variants.json \
   --target-provider anthropic \
-  --judge-provider openai \              # cross-vendor judge avoids self-grading bias
-  --min-kc4 0.5 \                        # held-out transfer gate, declared up front
-  --max-gap 0.25 \                       # max allowed train↔held-out gap
+  --judge-provider openai \
+  --max-gap 0.25 \
   --output artifact.json
 ```
 
-`--min-kc4`는 **held-out transfer gate**이고 `--max-gap`은 **train↔held-out 최대 격차**입니다 — 둘 다 점수를 매기기 *전에* 당신이 정하는 임계값입니다. 출력은 판정이 담긴 단일 JSON `CalibrationArtifact`입니다: `.status`는 `OK` / `FAIL_KC4_GATE` / `FAIL_HARD_GATES`이고, `.ship_recommendation`은 `ship` / `hold` / `experiment` / `block`입니다. 판정이 ship-clean이 아니면 `calibrate`는 **non-zero로 종료**하므로 커맨드라인에서 곧바로 gate가 됩니다. PR이나 리뷰용으로 렌더링하세요:
+보정 전에 기준을 정합니다. 여기서는 `--max-gap`이 상대 점수 격차의 상한입니다. `--min-kc4`는 문항별 점수를 짝지을 수 있을 때 적용됩니다. 서로 겹치지 않는 데이터에는 짝지을 점수가 없습니다. 생성된 `CalibrationArtifact`에서 `status`, `ship_recommendation`과 세부 검사 결과를 확인하세요.
 
 ```bash
 omegaprompt report artifact.json > report.md            # Markdown (default)
@@ -228,11 +234,11 @@ omegaprompt report artifact.json --format json          # stable, schema-version
 
 ## CI에 끼워넣기 — 빌드를 실패시키는 prompt A/B 테스트
 
-prompt 변경은 코드 변경입니다. 코드처럼 gate하세요. 전용 **`omegaprompt gate`** 명령이 CI의 주인공입니다: 오프라인 무결성 audit과 held-out transfer/격차(overfit) 판정을 합쳐서 **`0`(ship) / `1`(block) / `2`(environment)로 종료**합니다. 이 repo는 GitHub composite Action을 제공하므로 한 줄짜리 `uses:`면 됩니다:
+`omegaprompt gate`는 산출물의 무결성과 저장된 게이트 판정을 검사합니다. 통과하면 `0`, 차단하면 `1`, 환경이나 입력 오류에는 `2`를 반환합니다. 아래 Action은 해당 버전 태그가 공개된 뒤 사용하세요.
 
 ```yaml
 # .github/workflows/prompt-audit.yml
-- uses: hibou04-ops/omegaprompt@v2.2.8
+- uses: hibou04-ops/omegaprompt@v2.3.0
   with:
     artifact: artifact.json          # a CalibrationArtifact you produced in a prior step
     format: json                     # machine-readable gate summary
@@ -271,20 +277,19 @@ raw step이 더 좋으세요? 같은 명령입니다:
 
 ## "내 prompt는 overfit인가?" — 기계가 읽는 단일 숫자
 
-이 질문에 답하는 두 숫자 — **transfer 상관**(per-item train↔held-out 일치도)과 **train↔held-out 격차** — 는 코드나 CI에서 읽을 수 있는 하나의 두드러진 블록으로 노출됩니다:
+판정과 함께 문항별 상관, 상대 점수 격차를 읽으세요. 실제로 측정할 수 있었던 항목도 확인해야 합니다.
 
 ```python
-from omegaprompt import extract_overfit_metrics
-import json
+from omegaprompt import extract_overfit_metrics, load_artifact
 
-artifact = json.load(open("artifact.json"))
+artifact = load_artifact("examples/reference/reference_artifact.json")
 m = extract_overfit_metrics(artifact)
 print(m.overfit_verdict)        # GENERALIZES / OVERFIT / UNVERIFIABLE / UNKNOWN
 print(m.transfer_correlation)   # per-item r, or None when the split is disjoint
-print(m.generalization_gap)     # train fitness minus held-out fitness
+print(m.generalization_gap)     # relative fitness gap
 ```
 
-같은 블록이 `omegaprompt report --format json`과 `omegaprompt gate --format json`에 박혀 있어서, CI step(또는 coding agent)이 산문을 파싱하지 않고도 판정을 읽을 수 있습니다. 이것은 기존 artifact에 대한 **순수 읽기**입니다 — 어떤 필드도 추가하지 않으므로 artifact schema는 `2.0`을 유지하고 모든 golden hash는 byte-stable합니다.
+기준 산출물은 선언한 게이트를 통과해 `GENERALIZES`로 표시되지만 `transfer_correlation=None`입니다. 실제 일반화 여부를 판단하려면 `transfer_correlation_status`와 데이터 분할을 확인하세요. `omegaprompt report --format json`과 `omegaprompt gate --format json`에서도 같은 요약을 볼 수 있습니다.
 
 ---
 
@@ -303,22 +308,20 @@ print(m.generalization_gap)     # train fitness minus held-out fitness
 
 그런 다음 이긴 구성을 **held-out** 슬라이스에서 다시 테스트하고 사전 선언된 두 개의 gate를 적용합니다:
 
-- **Held-out transfer gate** (`--min-kc4`): per-item held-out 점수가 여전히 target을 따라가야 합니다. train은 좋아 보이는데 held-out item이 더 이상 상관하지 않으면, prompt가 overfit한 것입니다 — 그 실행은 `FAIL_KC4_GATE`로 표시됩니다. *(이건 train과 held-out이 item id를 공유해야 합니다 — "paired" replay. 보통의 서로 겹치지 않는(disjoint) split에서는 아래의 격차 검사로 축소되며, 그래도 여전히 overfit을 잡습니다 — 위의 offline 데모가 정확히 보여주는 것입니다.)*
-- **Max gap gate** (`--max-gap`): train↔held-out fitness 격차가 당신이 선언한 상한 아래로 유지되어야 합니다.
+- **반복 일관성**은 같은 문항의 점수 사이에 계산한 Pearson 상관을 `--min-kc4`와 비교합니다.
+- **상대 격차**는 학습과 테스트 점수의 차이를 `--max-gap`과 비교합니다. 겹치지 않는 문항에서는 상관을 측정할 수 없습니다. 격차와 필수 게이트를 확인하세요.
 
-두 임계값 모두 점수를 매기기 **전에** 정해집니다. 결과를 본 뒤에 기준을 낮추는 일은 없습니다.
-
-> **용어에 대하여:** 이것은 **held-out validation**입니다 — held-out 테스트 슬라이스이지, 시계열 예측이 아닙니다. prompt는 시계열이 아니므로 걸어 들어갈 진짜 "미래"가 없습니다; holdout split입니다. (밑단의 calibration 엔진은 내부적으로 그 루틴을 여전히 `walk-forward`라고 부릅니다; 쉽게 말해 *holdout*으로 읽으세요.)
+두 기준은 평가 전에 정합니다. 런타임의 walk-forward는 여기서 테스트 데이터 평가를 뜻합니다. 독립적인 평가를 위해서는 선택 과정에 쓰지 않은 문항이 필요합니다.
 
 ### 두 가지 모드
 
-- **Strict mode**(기본값) — 조용한 schema fallback, placeholder provider, ship-grade가 아닌 judge는 조용히 통과하는 대신 **예외를 던지며**, held-out gate는 빡빡한 기본값을 씁니다. ship할 모든 것에는 이것을 쓰세요.
-- **Fast mode** — 빠른 로컬 탐색을 위해 그런 완화를 허용하되, 느슨해진 실행이 audit 가능하도록 그 **모든 완화를 artifact에 기록합니다**. 기본 gate가 더 느슨합니다.
+- 기본값 **`guarded`**는 지원되지 않는 채점기나 스키마 경로를 거부하고 엄격한 검증 기준을 적용합니다.
+- **`expedition`**은 탐색을 위해 일부 조건을 완화하고 내역을 기록합니다. 결과를 사용하기 전에 기능 저하와 위험 표시를 확인하세요.
 
 ### Provider와 agent
 
-- **Provider adapter:** Anthropic, OpenAI, Gemini, 일반 `local` OpenAI-compatible adapter, 그리고 key가 필요 없는 전용 **`ollama`** adapter(로컬 `http://localhost:11434/v1`). 다른 OpenAI-compatible 백엔드(vLLM, llama.cpp, 그리고 모든 `base_url`: Azure, Groq, Together, OpenRouter)는 `local` adapter를 통해 도달합니다 — 그래서 전체 provider 세트는 `anthropic / openai / gemini / local / ollama / vllm / llama_cpp`입니다. 같은 artifact가 vendor 간에 replay되는 것은 축이 vendor-specific knob이 아니라 semantic하기 때문입니다. 채점자가 채점 대상의 동료가 되지 않도록 **cross-vendor judge**(예: Anthropic target, OpenAI judge)를 쓰세요.
-- **MCP 서버(8개 도구):** `calibrate`, `evaluate`, `report`, `diff`, `measure_sensitivity`, `grade`, `preflight`, `classify_traps` — coding agent가 PR을 열기 전에 gate를 돌리고 판정을 읽을 수 있게 합니다. *(MCP 도구 세트는 8개로 고정되어 있습니다; 새 `gate` 명령은 CLI·Python 전용이며 MCP 도구가 아닙니다.)*
+- [제공자별 기능표](docs/provider-capabilities.md)에서 Anthropic과 OpenAI는 배포 판단용 채점기로 분류합니다. Gemini는 대상 모델로 지원하지만 배포 판단용 채점기로 검증되지 않았습니다. 로컬 백엔드는 실험용입니다. 다른 제공자에게 채점을 맡겨도 같은 오류를 낼 수 있습니다.
+- MCP 도구는 `calibrate`, `evaluate`, `report`, `diff`, `measure_sensitivity`, `grade`, `preflight`, `classify_traps`입니다. `gate`는 CLI 또는 Python에서, 저장 응답 비교는 Python에서만 실행합니다.
 
 ```bash
 pip install "omegaprompt[mcp]"
@@ -374,6 +377,8 @@ License: Apache 2.0 · Copyright (c) 2026 hibou · PyPI: [omegaprompt](https://p
 - [4. 핵심 추상화](https://github.com/hibou04-ops/omegaprompt/blob/main/README.md#4-key-abstractions)
 - [5. calibration 파이프라인](https://github.com/hibou04-ops/omegaprompt/blob/main/README.md#5-the-calibration-pipeline)
 - [6. 세 judge](https://github.com/hibou04-ops/omegaprompt/blob/main/README.md#6-the-three-judges)
+  - [6.4 저장된 평가 비교](#64-저장된-평가-비교)
+  - [6.7 재검사와 두 판정표의 교집합](#67-재검사와-두-판정표의-교집합)
 - [7. provider adapter](https://github.com/hibou04-ops/omegaprompt/blob/main/README.md#7-provider-adapters)
 - [8. CalibrationArtifact (schema v2.0)](https://github.com/hibou04-ops/omegaprompt/blob/main/README.md#8-the-calibrationartifact-schema-v20)
 - [9. CLI 표면](https://github.com/hibou04-ops/omegaprompt/blob/main/README.md#9-cli-surface)
@@ -399,19 +404,19 @@ License: Apache 2.0 · Copyright (c) 2026 hibou · PyPI: [omegaprompt](https://p
 
 ## 1. 문제 정의
 
-production 환경에서의 prompt engineering에는 아무리 수동으로 반복해도 해결되지 않는 네 가지 실패 모드가 있습니다. 각각이 기술의 문제가 아니라 구조적 문제이기 때문입니다.
+보정 결과를 해석할 때 다음 네 가지 오류 가능성을 확인하세요.
 
 ### 1.1 training set에 대한 overfitting
 
-실무자는 작은 예시 입력 묶음을 큐레이션하고, 그것에 맞춰 prompt 변형을 반복하며, 최고 득점자를 골라 ship합니다. production 둘째 날, prompt는 training set이 대표하지 못한 입력을 만나고, *"내가 고른 예시에서 4.8을 받았다"*와 *"내가 받게 될 입력에서 4.8을 받는다"* 사이의 품질 격차가 벌어집니다. 이것이 overfitting의 교과서적 정의입니다. 방어법은 1990년대부터 알려져 있었습니다: optimiser가 결코 보지 않고, 점수를 계산하기 전에 선언된 상관 임계값 아래서, ship 시점에만 평가되는 held-out 테스트 슬라이스. 모든 ML 커리큘럼이 이것을 가르칩니다. 그런데 거의 모든 prompt-engineering 워크플로가 이것을 건너뜁니다.
+학습 예제로 후보를 고르면 그 사례에만 잘 맞는 설정이 뽑힐 수 있습니다. 보정 전에 평가 문항을 분리하고 이후의 선택에도 사용하지 마세요. 학습 문항을 반복하면 불안정성은 확인할 수 있지만 처음 보는 입력의 성능은 알 수 없습니다.
 
 ### 1.2 LLM-as-judge의 self-agreement bias
 
-target model과 채점 model이 같은 vendor에서 — 더 나쁘게는 같은 model에서 — 올 때, judge의 편향은 target의 편향과 겹칩니다. vendor의 training 분포에 아첨하는 응답은, 무관심한 제2의 vendor라면 떨어뜨렸을 채점을 통과할 수 있습니다. 그러면 judge는 독립적인 평가자가 아니라 동료입니다. 표준 방어책(더 강한 judge, 다른 model, 다른 vendor)은 파이프라인이 그 두 호출 지점을 "API key 하나 골라서 재사용"이 아니라 API 경계에서 *독립적*으로 다룰 것을 요구합니다.
+채점기가 자신에게 익숙한 문체에 높은 점수를 주거나 자신도 범할 만한 실수를 놓칠 수 있습니다. 생성기와 채점기를 별도로 설정하세요. 서로 다른 제공자도 같은 약점을 가질 수 있으므로 정답 여부가 중요하다면 별도로 검증한 기준을 쓰세요.
 
 ### 1.3 calibration 축의 vendor-coupling
 
-대부분의 prompt-optimisation 도구는 가장 편리한 vendor의 API 표면에서 검색 축을 물려받습니다: `temperature`, `top_p`, `max_tokens`, `effort`, `thinking_enabled`. 이 이름들은 특정 API 계약의 산물입니다. 그것들로 calibration하면 calibration *원칙* 자체가 특정 vendor의 ergonomics에 묶이고, target model이 마이그레이션되는 순간 artifact는 읽을 수 없게 됩니다. *"effort = high가 이 작업을 개선한다"*를 발견한 검색은, effort parameter가 없는 model에서는 replay할 수 없는 검색이기도 합니다.
+추론 강도와 같은 설정은 다른 모델에서 지원되지 않을 수 있습니다. 어댑터는 각 축을 제공자의 설정으로 바꾸고 지원되지 않거나 약화된 기능을 기록합니다. 비교 전에 이 기록을 확인하세요.
 
 ### 1.4 숨은 fallback과 조용한 degradation
 
@@ -635,7 +640,7 @@ neutral-parameter baseline 주위에서, searcher는 각 meta-axis를 그 선언
 
 ### 5.3 Top-K unlock
 
-Gini 델타로 상위 `--unlock-k`개 축이 grid-search 부분공간에 들어갑니다. 나머지는 neutral 값에 잠긴 채 남습니다. 이것은 검색 비용을 모든 축에 대한 `Π(|axis|)`에서 top-K에 대한 `Π(|axis|)`로 줄입니다 — `k=3`에서 보통 5–20배 감소입니다.
+Gini 변화량 기준 상위 `--unlock-k`개 축만 탐색하고 나머지는 중립값으로 고정합니다. 후보 조합 수는 탐색할 각 축의 선택지 개수를 곱한 값입니다.
 
 ### 5.4 grid search
 
@@ -647,15 +652,13 @@ unlock된 부분공간의 모든 조합이 평가됩니다. 각 평가는 datase
 
 ### 5.6 held-out transfer gate (per-item 상관)
 
-train per-item 점수와 test per-item 점수 사이의(공유 dataset id 위에서의) Pearson 상관이 `--min-kc4`와 비교됩니다. generalisation 격차 `|train - test| / |train|`이 `--max-gap`과 비교됩니다. 둘 중 하나라도 실패하면 `status = FAIL_KC4_GATE`, `ship_recommendation = HOLD`로 설정됩니다. 두 임계값 모두 artifact에 기록됩니다; 사후에 낮출 수 없습니다.
+보정 전에 `CalibrateTuning.validation_mode`를 정합니다. 학습 점수가 0이 아니면 상대 격차는 `abs(train - test) / abs(train)`입니다. 0인 경우 `gap_status`를 확인하세요. 격차는 `--max-gap`과, 계산할 수 있는 Pearson 상관은 `--min-kc4`와 비교합니다.
 
-**validation_mode별 transfer-gate 의미(v1.5+).** transfer gate는 per-item 상관이므로, train과 test 슬라이스가 *같은* item id를 공유할 때 — "paired replay" — 에만 의미가 있습니다. 보통의 disjoint train/test split에서는 슬라이스에 공유 id가 없어 per-item 상관이 구조적으로 측정 불가능합니다; gate는 gap-only 검사로 축소됩니다. 이를 명시하기 위해 `CalibrateTuning.validation_mode`는 다음을 받습니다:
+- `auto`는 기존 기본값입니다. 공유 ID가 세 개 미만이면 문항별 상관을 계산할 수 없습니다.
+- `paired`는 같은 ID 집합에 세 문항 이상이 있고 입력과 참조 답안도 같아야 합니다. 점수가 모두 같으면 상관을 측정할 수 없습니다.
+- `disjoint`는 양쪽에 겹치는 ID나 입력 문자열이 있으면 거부합니다. 격차와 필수 게이트를 확인하세요. ID만 달라도 유사 문항이나 과거 노출 가능성은 남습니다.
 
-- `"auto"`(기본값, backward-compat): 슬라이스가 ≥3개 id를 공유할 때만 per-item 상관을 계산하고; 그렇지 않으면 미측정 사유를 기록합니다.
-- `"paired"`: 호출자가 설계상 공유 id를 단언합니다. overlap이 3 미만이면 `ValueError`를 던집니다 — overlap 없는 paired 실행은 무료 통과가 아니라 setup 버그입니다.
-- `"disjoint"`: 호출자가 설계상 공유 id 없음을 단언합니다. per-item 상관은 결코 계산되지 않고; gate는 gap-only입니다.
-
-보통의 held-out split(disjoint id)을 돌린다면, `validation_mode="disjoint"`로 설정해 artifact에 `kc4_correlation`이 없는 것이 스스로 문서화되게 하세요. 두 prompt를 *같은* item에 점수 매기고 per-item 상관을 안정성 신호로 원할 때 `"paired"`를 쓰세요.
+상관을 측정하지 못한 경우는 상관 기준 통과로 보지 않습니다. [검증 모드](docs/profiles-and-risk-boundaries.md)와 [신뢰 범위](docs/trust-model.md)를 참고하세요.
 
 ### 5.7 artifact 방출
 
@@ -730,7 +733,7 @@ rubric에서 `evaluator="rule"`을 선언한 hard gate만 평가합니다. 각 r
 
 ### 6.3 EnsembleJudge
 
-먼저 `RuleJudge`를 돕니다. rule gate 중 하나라도 실패하면, 결과는 rule gate 결과로 단락되고 LLM 호출이 없습니다. 모든 rule gate가 통과하면, 차원 채점과 judge-gate 평가를 위해 fallback judge(보통 `LLMJudge`)로 에스컬레이트합니다. 두 judge의 gate 결과는 반환 시 병합됩니다. 실제로 `EnsembleJudge`는 응답이 구조 gate에 얼마나 자주 실패하느냐에 따라 LLM-judge 비용의 약 0.5–0.9배를 회수합니다.
+`EnsembleJudge`는 모든 규칙 검사를 먼저 수행합니다. 하나라도 명시적으로 실패하면 추가 채점 없이 최저 점수를 반환합니다. 모두 통과하면 다음 채점기가 차원별 점수와 나머지 채점 게이트를 채웁니다. 절감액은 생략한 호출 수와 단가에 따라 달라집니다.
 
 ```python
 from omegaprompt import EnsembleJudge, LLMJudge, RuleJudge, make_provider
@@ -741,6 +744,143 @@ rule = RuleJudge(checks=[default_no_refusal(), json_object_check("format_valid")
 llm = LLMJudge(provider=judge_provider)
 judge = EnsembleJudge(rule_judge=rule, fallback=llm)
 ```
+
+### 6.4 저장된 평가 비교
+
+같은 테스트 문항에서 기존 설정을 후보로 바꿀 근거가 있는지 판단할 때 쓰는 **선택형 Python API**입니다. 왼쪽은 기존 설정, 오른쪽은 후보입니다. `PromptTarget.evaluate`가 반환한 두 `EvalResult`의 JSON 원문이 필요합니다. `CalibrationArtifact`나 보고서의 반올림된 평균만으로는 문항별 판정을 복원할 수 없습니다.
+
+기본 보정 과정은 학습 데이터에서 설정을 고릅니다. `validation_mode="paired"`는 같은 사례의 반복 일관성을 보고, `disjoint`는 겹치지 않는 사례에서 성능을 확인합니다. 두 모드 모두 아래 비교를 자동 실행하지 않습니다. CLI, MCP, 스키마 v2.0, 사전검사, `diff`, `gate`는 그대로입니다. 비교에서 `SWITCH`가 나와도 실패한 게이트가 풀리거나 배포가 승인되지는 않습니다.
+
+#### 결과를 보기 전에 비교 방법 고르기
+
+아래 모듈은 `omegaprompt.core`에서 가져옵니다. 전체 문항 수를 `N`, 공백 하나라도 달라진 응답 쌍의 수를 `D`로 둡니다. 각 행은 별도 선택지입니다. 여러 방법을 실행하면 비용도 각각 듭니다.
+
+| 확인할 질문 | 함수 | 판정 기준 | 추가 채점 |
+|---|---|---|---|
+| 저장된 점수가 계산과 맞는가? | `replay.replay_scores` | 한쪽 점수를 재계산하고 불일치 시 `JudgeError` | 0회 |
+| 후보의 평균 점수가 올랐는가? | `paired.compare_saved` | 후보의 모든 게이트 통과, 평균 차이 `1e-12` 초과 | 0회 |
+| 상대 채점기도 같은 점수를 주는가? | `cross_judge.compare_crossed` | 저장 판정 `SWITCH`, 양쪽 점수와 게이트 결과의 정확한 일치 | 최대 `2D`회 |
+| 두 채점기 모두 충분한 개선을 확인하는가? | `judge_margin.compare_margin` | 저장 판정 `SWITCH`, 저장 평균과 각 채점기 기준 평균 모두 최소 개선 폭 충족 | 최대 `2D`회 |
+| 가능한 모든 정답 문자열을 미리 아는가? | `judge_anchor.compare_anchored` | 최악의 경우에도 정답률 개선, 점수 차이 기준도 충족 | 최대 `2D`회 |
+| 관찰한 응답 두 개의 정오만 확인할 수 있는가? | `judge_verdicts.compare_verified` | 판정 오류를 감안한 정답률 하한과 점수 차이 기준 충족 | 최대 `2D`회 |
+| 정답률을 높이는 대신 특정 점수가 낮아져도 되는가? | `judge_objective.compare_objective` | 저장 판정 `KEEP` 또는 `SWITCH`, 정답률 하한·보호 차원·게이트 충족 | 최대 `2D`회 |
+| 불확실한 행 중 무엇부터 다시 볼까? | `judge_recheck.recheck_step` | 다음 검사 순서만 정함 | 0회, 외부 검증 별도 |
+| 오류가 있을 수 있는 두 표를 함께 쓰면 충분한가? | `judge_intersection.compare_intersection` | 두 표에 공통으로 가능한 최악의 결과에 목표 정책 적용 | 최대 `2D`회 |
+
+#### 비교 가능한 기록을 남기는 순서
+
+1. **평가 전에** 문항과 순서, 평가 기준표, 후보 목록, 테스트 절차, 채점기를 정합니다. 최소 개선 폭, 정오 규칙, 채점 예산, 증거 출처와 하락을 허용할 차원도 미리 정해 정책 핀을 따로 보관합니다. 결과를 보고 유리한 정책을 고르면 테스트 데이터가 선택에 쓰입니다.
+2. `LLMJudge`를 쓰는 `PromptTarget`이면 `omegaprompt.targets.paired_context`의 `capture_context(target, protocol, split="test")`를 **양쪽에서 각각** 호출합니다. `capabilities()`가 로컬에서 고정된 값을 반환하는 어댑터만 사용합니다. 확인된 배포 버전이 있으면 비밀 정보가 없는 `target_revision`과 `judge_revision`을 전달합니다. 이 함수는 후보와 채점 설정 등을 요약합니다. 주소가 같아도 서버의 모델은 달라질 수 있습니다.
+3. `use_cache=False`로 새로 평가하고 `model_dump_json()` 원문, 역할, 해당 실행의 입력으로 즉시 `bind_evaluation`을 호출합니다. 두 핀을 원본과 분리해 보관합니다. JSON 서식을 바꾸면 핀도 달라집니다. 캐시 재생은 새 관측이 아닙니다. 첫 번째 설정을 두 번째에 복사하거나 나중에 누락된 핀을 재구성하지 마세요.
+4. `compare_saved`는 핀, 문항 순서와 개수, 점수 재계산 결과, 실행 경계, 모델·채점기 정보와 실제 적용된 설정을 대조합니다. 보정 축 중 시스템 프롬프트 인덱스만 달라도 됩니다. 요청 키와 별칭의 충돌, 기능 저하, 경계 경고, 필수 자료 누락은 `DEFER` 사유입니다. 핀은 신뢰하는 원본과 달라졌는지 확인하는 수단입니다. 출처의 진위나 확정 시점까지 증명하지는 않습니다.
+
+다음 코드는 로컬 어댑터와 규칙 채점기를 사용합니다. 사용자 정의 채점기에서는 예시처럼 다섯 필드에 비어 있지 않은 문자열을 넣습니다. 두 후보의 응답은 같습니다. `RuleJudge`가 점수를 척도의 최솟값으로 두기 때문에 최종 점수가 0이어도 빈 응답 검사는 통과합니다.
+
+```python
+from hashlib import sha256
+from omegaprompt import Dataset, JudgeRubric, PromptTarget, PromptVariants, ProviderResponse, RuleJudge
+from omegaprompt.core.paired import bind_evaluation, compare_saved
+from omegaprompt.core.replay import replay_scores
+from omegaprompt.judges.rule_judge import default_non_empty
+
+class Local:
+    name, model = "synthetic", "constant-v1"
+
+    def call(self, request):
+        return ProviderResponse(text="42")
+
+data = Dataset.from_items([dict(id="n", input="6 * 7")])
+rubric = JudgeRubric(
+    dimensions=[dict(name="style", weight=1, description="Clarity")],
+    hard_gates=[dict(name="non_empty", description="Has text", evaluator="rule")],
+)
+variants = PromptVariants(system_prompts=["a", "b"])
+target = PromptTarget(dataset=data, rubric=rubric, variants=variants,
+                      target_provider=Local(), judge=RuleJudge(checks=[default_non_empty()]))
+pair = {}
+for index, role in enumerate(("left", "right")):
+    context = dict(split="test", target=target.target_provider.model, judge=target.judge.name,
+                   protocol="constant-v1/non-empty", variants=sha256(variants.model_dump_json().encode()).hexdigest())
+    spec = dict(dataset=data, rubric=rubric, context=context)
+    params = dict(target.neutral_params(), system_prompt_variant=index)
+    raw = target.evaluate(params, use_cache=False).model_dump_json()
+    pair[role] = raw
+    pair[role + "_pin"] = bind_evaluation(raw, role=role, **spec)
+    assert replay_scores(raw, dataset=data, rubric=rubric)[0].gates_passed
+
+decision = compare_saved(**pair, **spec)
+assert (decision["action"], decision["ties"]) == ("KEEP", 1)
+```
+
+유효한 후보 기록에서 필수 게이트가 하나라도 실패하면 `BLOCK`입니다. 그 외에는 게이트 실패 문항을 0점으로 두고 정규화한 가중 점수 차이를 계산합니다. `gain`, `wins`, `ties`, `loss_ids`, `blocked_ids`가 반환됩니다. 판정은 표시용 실수로 변환하기 전에 정확한 점수 단위로 계산하며 허용 오차와 같은 차이는 `KEEP`입니다. `DEFER`는 판단을 보류하라는 뜻입니다. 빠진 지표를 0으로 간주하지 말고 문항 ID를 공유하기 전에 공개 범위를 확인하세요.
+
+### 6.5 교차 채점과 최소 개선 폭
+
+원래 사용한 두 채점기를 별도 객체로 제공하고 실제 구성이 맞는지 독립적으로 확인합니다. 여기서 교차 채점은 같은 절차 아래 **상대편의 저장 응답을 채점**하는 일입니다. 두 평가 사이에 채점기 설정을 바꾸면 비교 요건이 깨집니다. 같은 잘못된 기준을 쓴다면 두 채점기가 모두 동의해도 오판할 수 있습니다.
+
+- `compare_crossed`는 동일 응답의 기존 점수가 일치하는지 먼저 확인합니다. 변경 행마다 오른쪽 채점기가 기존 답을, 왼쪽 채점기가 후보 답을 평가합니다. 차원별 점수와 게이트 결과가 원래 기록과 같아야 합니다. 메모나 사용량은 달라도 됩니다.
+- `compare_margin`은 개별 점수가 달라도 됩니다. 저장된 평균 차이와 각 채점기가 매긴 후보 평균에서 기존 평균을 뺀 값이 모두 `min_gain_bp / 10000` 이상이어야 합니다. 1부터 10,000까지의 정수를 사용합니다. 예를 들어 50bp는 정규화한 점수로 0.005입니다. 양쪽 저장 점수와 추가 채점 모두 게이트를 통과해야 합니다. 동일 응답은 채점기별 차이가 0이고 분모 `N`에 남습니다.
+- 오른쪽 채점기가 기존 답부터 채점합니다. 이 단계에서 미달하면 반대쪽 채점을 생략합니다. 기본값 `early_stop=False`는 유효한 채점이면 해당 방향을 끝까지 계산합니다. `early_stop=True`에서는 남은 점수가 모두 최선이어도 기준에 미달할 때만 미리 보류할 수 있습니다. 조기 승인은 없습니다.
+
+조기 중단을 쓰거나 일부 행에만 정오 판정이 있어도 `max_scores >= 2 * D`를 확보하세요. 추가 채점이 필요한 경로에서 `SWITCH`는 정확히 `2D`회가 들고 마지막 검사에서 탈락해도 같은 비용이 들 수 있습니다. `extra_scores`는 실패를 포함한 `score` 호출 시도 횟수입니다. 최초 평가, 외부 검증, 제공자 내부 재시도, 토큰 및 요금은 별도입니다. 비교는 응답을 다시 생성하지 않습니다. 원격 채점기에 문항·참조 답안·응답을 보내기 전에 권한을 확인하세요. 채점기 부재, 잘못된 점수, 기능 저하, 예산 부족 시 보류합니다.
+
+### 6.6 정답 집합과 판정표, 목표 정책
+
+**정답 집합**은 허용되는 문자열을 빠짐없이 나열할 수 있을 때 씁니다. 예를 들어 `42`만 정답인 문항은 생성 전에 `bind_anchors(dataset=data, anchors=[{"id": "n", "accepted": ["42"], "exhaustive": True}])`로 고정합니다. ID와 문항별 정답은 중복될 수 없고 빈 문자열을 허용하지 않습니다. 공백까지 그대로 비교하며 `reference`를 자동으로 정답으로 쓰지 않습니다. 완전한 목록이 없는 행은 생략합니다. 확인된 순승이 `S`개이고 미확인 변경이 `U`개라면 가능한 개선 폭은 `(S-U)/N`부터 `(S+U)/N`까지입니다.
+
+**판정표**는 가능한 답 전체를 열거할 필요 없이 실제 두 답만 검증할 때 씁니다. 평가 전 이진 규칙과 0 이상의 정수 `max_bad_rows`를 정하고 규칙의 SHA-256 값 `rule_pin`을 따로 보관합니다. 별도 검증자가 어느 쪽 답인지 모르는 상태에서 판정하거나 결정적 검사를 사용합니다. 역할을 복원한 뒤 `{"id": "n", "left_ok": None, "right_ok": True}` 같은 행을 양쪽 평가 핀, 규칙 핀, 오류 한도와 함께 `bind_verdicts`에 넣습니다. 행 순서와 `verdict_pin`을 보존하세요. 미확인 값은 양쪽 가능성을 모두 열어 둡니다. 한 행의 오류로 두 비트가 바뀌어 승리가 패배가 될 수도 있습니다. 한도 안에서는 오류의 독립성을 요구하지 않습니다.
+
+`verdict_bounds`는 변경 행의 **정답 수 순증** 하한과 상한을 반환합니다. 직접 호출할 때는 생략된 변경 행마다 `(None, None)`을 넣으세요. 동일 응답은 순증이 0이며 양쪽 판정이 알려졌다면 서로 같아야 합니다. 목표는 `ceil(N * min_gain_bp / 10000)`입니다. 상한도 미달하면 `truth_insufficient`, 상한은 충분하나 하한이 미달하면 `truth_unknown`으로 추가 채점 없이 보류합니다. 정답 집합 방식과 `compare_verified`는 저장 판정이 `SWITCH`일 때만 정답률을 검사하고 조기 중단을 켠 점수 차이 검사를 이어갑니다. `KEEP`은 유지됩니다.
+
+**목표 정책**은 정답률을 우선하는 별도 선택지입니다. 평가 전에 `bind_objective`로 규칙·오류 한도·최소 개선 폭·데이터·평가 기준·설정과 `advisory_dimensions`를 고정합니다. 모든 차원의 가중치가 양수이고 필수 게이트가 하나 이상이어야 합니다. 하락을 허용할 차원을 한 개 이상 중복 없이 지정합니다. 예를 들어 정확성을 보호하면서 간결성 점수 하락을 허용하면 저장 판정 `KEEP`도 `SWITCH`가 될 수 있습니다. 각 보호 차원의 합계는 저장 점수와 두 채점기 각각에서 감소할 수 없습니다. 다른 차원의 상승으로 상쇄할 수 없습니다. 모든 차원에 하락을 허용해도 점수의 유효성과 게이트는 계속 검사합니다. 이 정책은 가중 평균의 최소 개선 폭을 보장하지 않습니다. 저장 판정이 `BLOCK`이나 `DEFER`이면 어느 경로든 중단합니다.
+
+### 6.7 재검사와 두 판정표의 교집합
+
+**재검사**는 목표 정책이 `truth_unknown`을 반환하고 최초 변경 행의 판정이 모두 있으며 오류가 최대 한 행일 때 사용합니다. 같은 규칙으로 독립적으로 검사할 무오류 검증자가 필요합니다. 원본용 `max_bad_rows=1`과 검증용 `0`을 같은 규칙과 목표로 평가 전에 각각 고정합니다. 변경 행만 데이터 순서로 모아 0부터 번호를 붙입니다. `checks=[]`에서 시작해 `ASK`가 요청한 `(next_index, old_ok, new_ok)`만 순서대로 추가합니다. 검증자에게 답의 출처와 이전 판정을 가립니다. 순서 위반, 중복, 종료 후 추가 검사는 `ValueError`입니다.
+
+| 상태 | 다음 행동 |
+|---|---|
+| `PRIMARY` | 최초 표와 한 행 오류 정책을 유지합니다. |
+| `ASK` | 요청받은 한 쌍만 검증합니다. 신뢰할 수 없으면 중단합니다. |
+| `SUBSET` | 확인한 행만 제출하고 나머지는 미확인으로 둡니다. |
+| `CORRECTED` | 최초 불일치 행만 바꿔 전체 표를 제출합니다. 단일 오류 한도와 무오류 재검사가 전제입니다. |
+| `BELOW` | 가정 안에서 목표에 도달할 수 없으므로 중단합니다. |
+
+`SUBSET`의 하한을 구할 때는 확인하지 않은 변경 행을 모두 손실로 계산합니다. 네 문항의 답이 바뀌었고 정답 수를 하나 늘리는 것이 목표라고 합시다. 두 문항의 개선을 확인해도 동점 두 건이 미확인이면 하한은 `2 - 2 = 0`이므로 한 번 더 검사를 요청합니다. 손실을 한 건으로 제한하려면 최초 표의 오류 한도에 의존해야 합니다. 확인하지 않은 동점을 검증된 행으로 제출하지 마세요.
+
+두 판정이 모두 동점이어도 비트가 다르면 불일치가 우선합니다. `CORRECTED`만으로 확인한 행이 충분한지는 알 수 없습니다. 그 행만 쓸 수 있는지 따로 확인하려면 나머지를 미확인으로 놓고 `verdict_bounds(rows, max_bad_rows=0)[0] * 10000 >= N * min_gain_bp`인지 검사합니다. 최초 오류 한도가 의심스러우면 미확인 행까지 검증됐다고 간주하지 마세요. 검증된 표에는 새 판정 핀을 만들고 미리 정한 무오류 정책과 전체 채점 예산으로 `compare_objective`를 다시 호출합니다. 재검사 상태는 승인 판정이 아닙니다. 이 순서는 명시한 종료 조건에서만 최악의 검사 횟수를 최소화합니다. 최대 `D`행을 확인하며 한 번의 계획 계산은 선형 시간입니다.
+
+**교집합**은 미리 고른 두 출처가 같은 규칙으로 판정할 때 씁니다. 평가 전에 `bind_intersection`을 호출합니다. `context`는 내장 `dict`만 허용합니다. `OrderedDict` 등 하위형은 목표 정책 단독으로는 허용될 수 있지만 여기서는 거부합니다. 문항 순서대로 빠짐없이 채운 표 두 개를 각각 `max_bad_rows=1`로 고정합니다. 각 행에는 실제 불리언 두 개가 필요하며 동일 응답은 같은 표 안에서 좌우 값이 같아야 합니다. `intersection_bounds`에는 변경 행만 넣습니다.
+
+`compare_intersection`은 저장 판정이 `BLOCK` 또는 `DEFER`이면 교집합 정책을 검사하거나 비용 추정치를 대조하기 전에 추가 채점 없이 그 판정을 반환합니다. 저장 판정이 `KEEP` 또는 `SWITCH`일 때 각 기록 안에서 최상위와 메타데이터의 `estimated_cost_units`를 대조하는 함수는 `compare_intersection`뿐입니다. 두 값은 서로 같고 0 이상인 유한한 수여야 하며 불리언은 허용하지 않습니다. 값이 다르면 핀이 일치해도 재채점 전에 보류합니다. `compare_objective`를 비롯한 다른 비교 함수는 이때도 `SWITCH`를 반환할 수 있습니다. 예산을 정할 때는 비용 추정치를 별도로 확인하세요.
+
+두 표가 같은 행에서 함께 틀릴 수 있습니다. 한 행만 다르면 그 행에서만 오류가 가능합니다. 두 행이 다르면 각 표가 한 행씩 틀린 셈입니다. 변경 행 중 세 행 이상 다르면 공통으로 가능한 판정이 없어 `compare_intersection`이 `inconsistent`로 보류합니다. `intersection_bounds`를 직접 호출하면 잘못된 판정 쌍이나 빈 교집합에 대해 `ValueError`가 발생합니다. 세 번째 불일치에서 멈출 수 있으므로 오류 메시지로 이후 행의 유효성을 판단하지 마세요. 최악의 경우에도 목표를 충족하면 목표 정책의 보호 검사를 한 번 실행합니다. 하한 계산에 쓴 가상의 표는 관측 증거로 쓸 수 없습니다.
+
+```python
+from omegaprompt.core.judge_intersection import intersection_bounds
+from omegaprompt.core.judge_recheck import recheck_step
+from omegaprompt.core.judge_verdicts import verdict_bounds
+
+win = (False, True)
+a = [win, win, (False, False)]
+b = [win, win, (True, True)]
+assert verdict_bounds(a, max_bad_rows=1) == (0, 3)
+assert intersection_bounds(a, a) == (0, 3)
+assert intersection_bounds(a, b) == (1, 3)
+assert verdict_bounds([win, win, (None, None)], max_bad_rows=0) == (1, 3)
+
+args = dict(observations=a, total_items=4, min_gain_bp=2500)
+assert recheck_step(**args, checks=[]) == dict(state="ASK", next_index=0, checked=0)
+assert recheck_step(**args, checks=[(0, *win), (1, *win)])["state"] == "SUBSET"
+```
+
+위 예제는 네 문항 중 세 답이 바뀌고 목표가 순승 한 개인 경우입니다. 두 표가 같으면 한 승리가 함께 뒤집힐 수 있습니다. 동점 행에서 판정이 갈리면 앞의 두 승리는 유지됩니다. 재검사 예제는 따로 두 번의 무오류 확인을 가정합니다. 두 출처가 잘못된 정답표나 같은 편향을 공유하면 오류 한도를 함께 초과할 수 있습니다. 한도, 규칙, 출처, 눈가림, 채점기의 일관성을 뒷받침하지 못하면 보류하세요. 이 계산만으로 통계적 유의성이나 향후 성능은 알 수 없습니다.
+
+### 6.8 2.2.8에서 옮기기
+
+기존 산출물과 보정 설정을 유지하세요. 원래 핀이나 사전 정책이 빠졌다면 새로 평가합니다. 과거 결과에 맞춰 정책을 소급 적용하지 마세요. 사용자 정의 `RuleCheck`와 `JudgeResult.gate_results`에는 실제 불리언을 사용하고 선언한 게이트 이름을 정확히 채웁니다. 규칙이 명시적으로 실패하면 앙상블 채점기는 모든 규칙 결과와 최저 점수를 남기고 멈출 수 있습니다. 누락을 성공으로 간주하지 않습니다. 일괄 채점이 실패하면 이전 문항 점수도 지웁니다.
+
+패키지 설치 후 소스 루트에서 `python examples/evidence_comparison.py`로 [전체 오프라인 예제](https://github.com/hibou04-ops/omegaprompt/blob/main/examples/evidence_comparison.py)를 실행하세요. 고정된 산술 규칙과 로컬 어댑터로 각 경로를 확인합니다. 실행 결과와 확인 방법은 [2.3.0 릴리스 노트](https://github.com/hibou04-ops/omegaprompt/blob/main/docs/release/releases/v2.3.0.md)에 있습니다.
 
 ---
 
@@ -773,7 +913,7 @@ Gemini는 freeform과 JSON-object 실행에 target-eligible합니다, 특히 `re
 
 ### 7.5 로컬 endpoint
 
-로컬 OpenAI-compatible 백엔드는 일급 target provider이지만 기본적으로 ship-grade judge로 간주되지 않습니다. strict mode는 judge 자리에서의 사용을 막고; fast mode는 그 완화를 기록합니다. 이것은 라이브러리의 한계가 아니라 정책 입장입니다 — 당신의 도메인에서 ship-grade judge 품질을 입증하는 로컬 model은 capability override를 명시적으로 설정할 수 있습니다.
+로컬 OpenAI 호환 백엔드는 실험용 대상입니다. 내장 어댑터로 로컬 채점기를 쓰는 경우 `expedition`에서의 탐색 용도로 한정하세요. 로컬 호출이 성공해도 클라우드 채점기와 동등한 성능이 입증되지는 않습니다.
 
 ### 7.6 확장
 
@@ -897,7 +1037,7 @@ omegaprompt calibrate train.jsonl \
   --test test.jsonl \
   --profile guarded \
   --target-provider openai   --target-model gpt-4o \
-  --judge-provider anthropic --judge-model claude-opus-4-7 \
+  --judge-provider anthropic \
   --method p1 --unlock-k 3 \
   --output artifact.json
 ```
@@ -950,7 +1090,7 @@ artifact = calibrate(
     rubric="rubric.json",
     variants="variants.json",
     target="anthropic",                  # or {"name": "openai", "model": "gpt-4o"}
-    judge="openai",                      # cross-vendor breaks self-agreement
+    judge="openai",                      # a different provider can still share biases
     output="artifact.json",              # opt-in disk write
 )
 print(artifact.status, artifact.calibrated_fitness)
@@ -994,11 +1134,11 @@ omegaprompt calibrate examples/sample_dataset.jsonl \
   --profile guarded \
   --output artifact.json
 
-# Cross-vendor (OpenAI target, Anthropic judge) to break self-agreement.
+# Cross-vendor (OpenAI target, Anthropic judge).
 omegaprompt calibrate train.jsonl \
   --rubric rubric.json --variants variants.json --test test.jsonl \
   --target-provider openai   --target-model gpt-4o \
-  --judge-provider anthropic --judge-model claude-opus-4-7 \
+  --judge-provider anthropic \
   --output artifact.json
 
 # Local target (Ollama) + cloud judge.
@@ -1012,7 +1152,7 @@ omegaprompt calibrate train.jsonl \
   --output artifact.json
 
 # Gemini target + OpenAI judge.
-export GEMINI_API_KEY=...
+# Configure Gemini access before running.
 omegaprompt calibrate examples/sample_dataset.jsonl \
   --rubric examples/rubric_example.json \
   --variants examples/variants_example.json \
@@ -1081,37 +1221,11 @@ MCP 서버는 이 README의 나머지가 문서화하는 기반입니다 — 모
 
 ### 11.1 도구가 잡는 실패 모드 (예시)
 
-실무자가 10-item training set에 prompt를 반복하며 두 후보를 비교합니다.
-
-```
-Candidate A:  train_fitness = 0.923   (4.6 / 5 average)
-Candidate B:  train_fitness = 0.876   (4.4 / 5 average)
-```
-
-Candidate A가 training에서 이깁니다. 실무자는 A를 ship합니다.
-
-searcher가 결코 보지 않은 테스트 슬라이스에서의 held-out validation:
-
-```
-Candidate A:  train = 0.923   test = 0.612   gap = 33.7%
-Candidate B:  train = 0.876   test = 0.841   gap =  4.0%
-
-run_p1 status: FAIL_KC4_GATE
-Reason: pearson(train_per_item, test_per_item) < --min-kc4
-Ship recommendation: HOLD.
-Rationale: candidate A's per-item train ranking does not predict its per-item test ranking;
-           the calibration signal did not generalise.
-```
-
-Candidate A는 training 슬라이스에 overfit했습니다. `omegaprompt`는 실무자가 production 동작을 보기 전에 ship 결정을 기계적으로 막습니다. Candidate B — 더 낮은 training 점수, 극적으로 더 나은 일반화 — 가 올바른 결정입니다.
-
-artifact는 두 후보 모두를 grid 히스토리에, 실패한 held-out transfer gate를, 그리고 `ship_recommendation: "hold"`를 기록합니다. `stayed_within_guarded_boundaries == true`와 `ship_recommendation == "ship"`에 대한 CI gate는 실무자가 산문을 파싱할 필요 없이 merge를 막습니다.
-
-> 이 소절의 숫자는 실패 모드를 보여주기 위한 예시입니다. 재현 가능한, 기계가 생성한 예시는 §11.2에 있습니다.
+학습 점수는 올랐지만 별도 테스트 데이터에서 점수가 떨어져 `max_gap`을 초과했다고 가정합시다. 이 격차만으로도 `FAIL_KC4_GATE`가 나올 수 있습니다. 공유 ID가 없으면 문항별 Pearson 상관은 계산할 수 없습니다. 입력 분포나 채점 기준이 달라졌는지, 적은 사례에 맞춰 후보를 선택했는지 확인하세요. 이 결과를 보고 다른 후보를 고르면 평가 데이터도 선택에 사용한 셈이므로 최종 확인에는 새 사례가 필요합니다.
 
 ### 11.2 재현 가능한 reference 실행
 
-repository는 deterministic reference 실행(`examples/reference/reproduce_reference_artifact.py`)을 제공합니다. 그것은 fitness가 meta-axis parameter의 closed-form 함수인 in-memory target + judge를 상대로 **진짜** `omega_lock.run_p1`을 구동합니다. LLM API 호출 없음, network 없음, randomness 없음. 같은 실행이 모든 머신에서 byte-identical 출력을 만듭니다.
+`examples/reference/reproduce_reference_artifact.py`는 고정된 로컬 생성기와 채점기로 `omega_lock.run_p1`을 실행합니다. 실제 모델과 네트워크는 필요하지 않습니다.
 
 offline golden harness를 재현하고 검사하려면:
 
@@ -1170,7 +1284,7 @@ perf.noise_floor            = 0.180
 
 그 결과 `AdaptationPlan`은 여섯 개의 override에 더해 한-축 sensitivity skip을 담습니다:
 
-| parameter | default | applied | reason |
+| parameter | default | 제안값 | reason |
 |---|---|---|---|
 | `min_kc4` | 0.5 | 0.6 | empirical noise floor 0.180 requires stronger Pearson |
 | `max_gap` | 0.25 | 0.4 | small-sample test slice widens acceptable gap |
@@ -1181,7 +1295,7 @@ perf.noise_floor            = 0.180
 | `skip_axes` | `[]` | `["system_prompt_variant"]` | variants homogeneous finding |
 | `preserves_discipline` | `True` | `True` | invariant never toggled off |
 
-모든 override는 *더 엄격한 쪽으로 monotonic*합니다: `min_kc4`는 오르기만 하고, `max_gap`은 작은 표본이 실제로 가진 분산을 수용할 만큼만 오르며, `unlock_k`는 내려가기만 하고, `rescore_count`는 오르기만 합니다. 호출자의 기본값보다 약한 임계값을 시도한 plan은 `apply_adaptation_plan` 시점에 clip됩니다(부록 C invariant 10). 그 결과 실행은 여전히 유효한 calibration입니다 — 다만 frontier-tier judge가 큰 dataset에 있다는 기본 가정이 아니라 인프라의 실제 noise floor에 맞춰 튜닝된 것일 뿐입니다.
+표는 계획의 제안값입니다. `apply_adaptation_plan`은 `min_kc4`를 높이거나 `max_gap`과 `unlock_k`를 낮출 수 있습니다. 따라서 격차 상한이 0.25이면 0.4를 제안해도 실제 상한은 0.25입니다. 재채점, 스키마, 앙상블 제안은 참고용입니다.
 
 ---
 
@@ -1211,15 +1325,13 @@ perf.noise_floor            = 0.180
 
 ## 13. 비교 포지셔닝
 
-| 접근 | 잘하는 것 | `omegaprompt`가 더하는 것 |
-|---|---|---|
-| **promptfoo** | assertion 기반 채점으로 테스트 케이스에 prompt를 실행. | 사전 선언 held-out gate, sensitivity-순위 축 unlock, `hard_gate × soft_score` fitness, 기계가 읽고 diff 가능한 artifact. 조합 가능 — promptfoo 스타일 assertion이 `RuleJudge` 검사로 꽂힘. |
-| **DSPy** | 프로그램 추상화 + bootstrapped few-shot을 통한 prompt 합성. | 직교하는 관심사. DSPy는 후보 prompt를 *생산*하고; `omegaprompt`는 held-out validation 뒤에 *어느 것을 ship할지 결정*. DSPy 출력은 `PromptVariants`의 `system_prompts` 항목으로 꽂힘. |
-| **prompt에 적용한 Optuna / Ray Tune** | 범용 hyperparameter 최적화. | 즉시 쓸 수 있는 held-out ship gate와 사전 선언 kill criteria; 각 vendor의 native parse 경로를 통한 schema-강제 LLM-as-judge; provider-neutral meta-axes; CI가 diff할 수 있는 명시적 `CalibrationArtifact` schema. |
-| **Provider-native 평가 대시보드** | 한 vendor의 콘솔 안에서의 rubric 기반 채점. | cross-vendor 채점(self-agreement bias 깨기); vendor 로그인이 필요 없는 로컬 artifact; regression 탐지를 위한 deterministic `diff`; 통제된 경계 넘기를 위한 fast mode. |
-| **직접 만든 eval 스크립트** | 단일 워크로드에 빠르게 작성 가능. | 구조화된 데이터 계약(`Dataset` / `JudgeRubric` / `PromptVariants` / `CalibrationArtifact`); capability-tier 정책; 사후에 낮출 수 없는 사전 선언 gate; 맞춤 glue 없는 CI 통합. |
+| 기존 작업 방식 | 연결 방법 |
+|---|---|
+| promptfoo 등 단언문 기반 평가 | 검사를 `RuleJudge` 규칙으로 옮기고 문항을 준비합니다. |
+| DSPy 등 후보 생성 도구 | 후보 문자열을 `PromptVariants`로 변환한 뒤 설정을 선택합니다. |
+| 탐색 스크립트나 대시보드 | 공통 평가 기준과 데이터 분할을 정합니다. 산출물은 `diff`로 비교하고 6장의 비교에는 `PromptTarget` 원본을 수집합니다. |
 
-고유한 셀링 포인트는 *검색보다 원칙*입니다. search engine은 [`omega-lock`](https://github.com/hibou04-ops/omega-lock)으로, 일반 ML parameter calibration과 사전 선언한 held-out 검사를 제공합니다. `omegaprompt`는 prompt-specific adapter, 세 provider-neutral judge, hard-gates-first fitness 형태, 그리고 capability / profile / artifact architecture를 기여합니다.
+보정 엔진은 [omega-lock](https://github.com/hibou04-ops/omega-lock)입니다. 외부 도구의 자료는 직접 변환해야 합니다. 평가 기준이나 절차가 다른 점수를 그대로 맞비교할 수는 없습니다.
 
 ---
 
@@ -1239,11 +1351,11 @@ fitness 숫자는 *당신이 구성한 model 위에서 당신의 dataset에 적�
 
 ### judge drift는 실재하는 우려
 
-LLM judge의 채점 분포는 model 릴리스 간에 drift할 수 있습니다. 계획된 multi-judge validation 패턴(top-K에서의 `judge_v1` 대 `judge_v2`)은 불일치를 조용한 실패가 아니라 신뢰 신호로 다룹니다.
+배포 버전이 바뀌면 같은 채점기 이름으로도 점수가 달라질 수 있습니다. 평가할 때 버전을 기록하세요. 6장의 교차 채점은 불일치를 드러낼 수 있지만 두 채점기가 같은 오류를 낼 수도 있습니다.
 
 ### 비용이 사소하지 않음
 
-전형적인 실행(10-item dataset, 125-candidate grid, held-out validation)을 frontier-tier cloud provider에서 돌리면 수십 달러가 듭니다. 완화책: 반복 중에는 더 싼 judge, 5분 윈도 안의 prompt-cache-aware 스케줄링, 품질이 허용하면 Ollama를 통한 로컬 target.
+후보 조합 수와 평가당 문항 수를 먼저 세고 응답 생성, 채점, 재시도, 이후 교차 채점 비용을 더하세요. 단가와 토큰 수는 제공자와 과제에 따라 달라집니다.
 
 ### 모든 provider가 ship-grade judge는 아님
 
@@ -1252,6 +1364,9 @@ strict mode는 정책상 judge 자리에서 로컬 provider를 막습니다. Gem
 ---
 
 ## 15. 로드맵
+
+**2.3.0에 포함된 기능**
+- 저장된 두 평가의 선택형 비교, 교차 채점, 오류 한도를 반영한 이진 판정이 추가됐습니다. [6.4절](#64-저장된-평가-비교)을 참고하세요.
 
 **Shipped (v1.0)**
 - Provider-neutral meta-axes (`reasoning_profile`, `output_budget_bucket`, `response_schema_mode`, `tool_policy_variant`).
@@ -1271,7 +1386,6 @@ strict mode는 정책상 judge 자리에서 로컬 provider를 막습니다. Gem
 **Planned: ecosystem**
 - 벤치마크 harness: 다중 (task × rubric × seed) scorecard.
 - `omegaprompt diff`를 통한 CI regression gating용 GitHub Action.
-- HTML 리포트 렌더링 (`omegaprompt report --format html`).
 - Native HuggingFace Inference adapter.
 
 **Explicitly out of scope**
@@ -1699,7 +1813,7 @@ def apply_adaptation_plan(
 짧은 형식:
 
 ```
-omegaprompt v2.0.2 — provider-neutral prompt calibration engine.
+omegaprompt v2.3.0 — provider-neutral prompt calibration engine.
 https://github.com/hibou04-ops/omegaprompt, 2026.
 ```
 
@@ -1711,7 +1825,7 @@ BibTeX:
   title   = {{omegaprompt}: Provider-neutral prompt calibration engine
              with sensitivity-ranked meta-axes, walk-forward ship gates,
              and structural capability reporting},
-  version = {2.0.2},
+  version = {2.3.0},
   year    = {2026},
   url     = {https://github.com/hibou04-ops/omegaprompt}
 }

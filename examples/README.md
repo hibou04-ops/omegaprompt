@@ -7,6 +7,7 @@ Default CI and the replay demo do not call provider APIs.
 
 | Path | Purpose | Command | Network/API keys |
 | --- | --- | --- | --- |
+| [`evidence_comparison.py`](evidence_comparison.py) | Compare saved synthetic answers, verify the bounds and recheck an ambiguous result. | `python examples/evidence_comparison.py` | none |
 | `demo_replay.py` | Replay the stable captured demo output. | `PYTHONIOENCODING=utf-8 python examples/demo_replay.py` | none |
 | `demo_calibration.py` | Read the checked-in golden artifact, verify integrity, and print artifact-backed metrics. | `PYTHONIOENCODING=utf-8 python examples/demo_calibration.py` | none |
 | `reference/reproduce_reference_artifact.py` | Regenerate all golden reference artifacts and the manifest. | `python examples/reference/reproduce_reference_artifact.py` | none |

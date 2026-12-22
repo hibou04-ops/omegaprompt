@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 
 class Dimension(BaseModel):
@@ -127,7 +127,7 @@ class JudgeResult(BaseModel):
         ...,
         description="Per-dimension scores; keys must match rubric dimension names.",
     )
-    gate_results: dict[str, bool] = Field(
+    gate_results: dict[str, StrictBool] = Field(
         default_factory=dict,
         description="Per-gate boolean outcomes; keys must match rubric hard_gate names.",
     )
